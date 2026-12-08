@@ -21,6 +21,8 @@ import (
 	"syscall"
 	"time"
 
+	"net/netip"
+	"path"
 	"vpsdash/internal/wire"
 )
 
@@ -33,6 +35,9 @@ type Options struct {
 	DataDir      string
 	ExtraHosts   string
 	CookieSecure bool
+	// TrustedProxy: comma list of host names (e.g. the tailscale container)
+	// whose X-Forwarded-For / X-Forwarded-Proto are believed.
+	TrustedProxy string
 	Log          *slog.Logger
 }
 
@@ -45,6 +50,7 @@ type Server struct {
 	tickets *tickets
 	limiter *rateLimiter
 	hosts   map[string]bool
+	globs   []string // VD_HOSTS entries with '*', e.g. vpsdash.*.ts.net
 
 	setupMu    sync.Mutex
 	setupToken string
@@ -68,9 +74,14 @@ func Run(opt Options) error {
 		tickets: &tickets{m: map[string]ticket{}}, limiter: newRateLimiter(20, 40), hosts: map[string]bool{}}
 	for _, h := range strings.Split(opt.ExtraHosts, ",") {
 		if h = strings.TrimSpace(strings.ToLower(h)); h != "" {
-			s.hosts[h] = true
+			if strings.Contains(h, "*") {
+				s.globs = append(s.globs, h)
+			} else {
+				s.hosts[h] = true
+			}
 		}
 	}
+	trusted = newProxySet(opt.TrustedProxy)
 	if st.userCount() == 0 {
 		s.setupToken = randomID(12)
 		opt.Log.Warn("BELUM ADA ADMIN. Buka dashboard lalu masukkan token setup ini", "token", s.setupToken)
@@ -197,7 +208,7 @@ func (s *Server) headers(next http.Handler) http.Handler {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			h.Set("Cache-Control", "no-store")
 		}
-		if s.opt.CookieSecure {
+		if s.opt.CookieSecure || viaHTTPS(r) {
 			h.Set("Strict-Transport-Security", "max-age=63072000")
 		}
 		next.ServeHTTP(w, r)
@@ -215,12 +226,91 @@ func (s *Server) hostCheck(next http.Handler) http.Handler {
 			name = h
 		}
 		name = strings.Trim(name, "[]")
-		if r.URL.Path == "/healthz" || name == "localhost" || name == "127.0.0.1" || name == "::1" || s.hosts[host] || s.hosts[name] {
+		if r.URL.Path == "/healthz" || name == "localhost" || name == "127.0.0.1" || name == "::1" || s.hosts[host] || s.hosts[name] || s.hostGlob(name) || tailnetIP(name) {
 			next.ServeHTTP(w, r)
 			return
 		}
 		writeErr(w, http.StatusMisdirectedRequest, "host tidak dikenal")
 	})
+}
+
+func (s *Server) hostGlob(name string) bool {
+	for _, g := range s.globs {
+		if ok, _ := path.Match(g, name); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// tailnetIP reports whether name is a Tailscale address. An IP literal in the
+// Host header cannot come from DNS rebinding, and these ranges are only
+// reachable over the tailnet.
+func tailnetIP(name string) bool {
+	ip, err := netip.ParseAddr(name)
+	return err == nil && (tsV4.Contains(ip) || tsV6.Contains(ip))
+}
+
+var (
+	tsV4 = netip.MustParsePrefix("100.64.0.0/10")
+	tsV6 = netip.MustParsePrefix("fd7a:115c:a1e0::/48")
+)
+
+// proxySet holds the addresses of trusted reverse proxies, re-resolved every
+// 30 s because a recreated container may get a new address.
+type proxySet struct {
+	names []string
+	mu    sync.Mutex
+	ips   map[string]bool
+	at    time.Time
+}
+
+var trusted *proxySet
+
+func newProxySet(list string) *proxySet {
+	p := &proxySet{}
+	for _, n := range strings.Split(list, ",") {
+		if n = strings.TrimSpace(n); n != "" {
+			p.names = append(p.names, n)
+		}
+	}
+	if len(p.names) == 0 {
+		return nil
+	}
+	return p
+}
+
+func (p *proxySet) has(ip string) bool {
+	if p == nil {
+		return false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if time.Since(p.at) > 30*time.Second {
+		ips := map[string]bool{}
+		for _, n := range p.names {
+			if a, err := net.LookupHost(n); err == nil {
+				for _, x := range a {
+					ips[x] = true
+				}
+			}
+		}
+		p.ips, p.at = ips, time.Now()
+	}
+	return p.ips[ip]
+}
+
+func peerIP(r *http.Request) string {
+	h, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return h
+}
+
+// viaHTTPS reports whether a trusted proxy received the request over HTTPS.
+func viaHTTPS(r *http.Request) bool {
+	return trusted.has(peerIP(r)) && r.Header.Get("X-Forwarded-Proto") == "https"
 }
 
 // sameOrigin checks a state-changing request came from the panel's own page.
@@ -239,10 +329,15 @@ func sameOrigin(r *http.Request) bool {
 	return r.Header.Get("X-Requested-With") == "vpsdash"
 }
 
+// clientIP is the peer address, or, behind a trusted proxy, the address that
+// proxy saw (the last X-Forwarded-For entry, the one it appended itself).
 func clientIP(r *http.Request) string {
-	h, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
+	h := peerIP(r)
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" && trusted.has(h) {
+		last := strings.TrimSpace(xff[strings.LastIndex(xff, ",")+1:])
+		if _, err := netip.ParseAddr(last); err == nil {
+			return last
+		}
 	}
 	return h
 }
