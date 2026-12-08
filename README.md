@@ -11,6 +11,16 @@ ssh -N -L 8443:127.0.0.1:24817 tamalanrea@IP-VPS
 # lalu buka http://localhost:8443
 ```
 
+### Lewat Tailscale (tanpa SSH, bisa dari HP)
+
+Container `vpsdash_tailscale` memasang dashboard di jaringan pribadi Tailscale Anda sebagai **https://vpsdash.NAMA-TAILNET.ts.net**. Alamat ini hanya bisa dibuka dari perangkat yang login ke akun Tailscale yang sama, bukan dari internet umum.
+
+1. Sekali saja: buka link login dari `docker logs vpsdash_tailscale 2>&1 | grep login.tailscale`, lalu masuk dengan akun Tailscale Anda.
+2. Di [admin Tailscale](https://login.tailscale.com/admin/dns), nyalakan **MagicDNS** dan **HTTPS Certificates**.
+3. Pasang aplikasi Tailscale di laptop/HP, login dengan akun yang sama, lalu buka alamat di atas.
+
+Disarankan juga mematikan *key expiry* untuk mesin `vpsdash` di halaman Machines, supaya tidak perlu login ulang tiap 180 hari.
+
 **Pertama kali:** ambil token setup, buat admin, lalu pindai QR dengan aplikasi autentikator (Google Authenticator, Aegis, 1Password, dll.).
 
 ```sh
@@ -57,6 +67,17 @@ docker compose up -d --build      # pasang / perbarui
 docker compose logs -f            # log
 docker compose down               # matikan (data tetap)
 ```
+
+### Auto-sync GitHub
+
+Container `vpsdash_sync` menjaga folder ini dan repo GitHub tetap sama:
+
+- Perubahan di VPS di-commit dan di-push beberapa detik setelah file berhenti diubah.
+- Perubahan di GitHub diambil setiap 30 detik.
+- Bila kode dashboard berubah (dari mana pun), dashboard dibangun ulang dan dijalankan ulang otomatis. Build menjalankan test lebih dulu; kalau gagal, versi lama tetap jalan.
+- File yang tampak berisi rahasia (`.env`, kunci privat, token) **ditahan dan tidak di-push**.
+
+Pantau dengan `docker logs -f vpsdash_sync`, atau lewat menu Docker di dashboard. Push memakai *deploy key* yang hanya berlaku untuk repo ini (`~/.config/vpsdash-sync`). Pengaturannya ada di `.env` (`VD_REPO`, `VD_SYNC_REMOTE`, `VD_SYNC_KEYS`, `COMPOSE_PROFILES=sync`).
 
 Ubah lewat file `.env` (opsional): `VD_PORT` (bawaan 24817), `VD_TZ` (bawaan `Asia/Makassar`, dipakai untuk jadwal backup), `VD_HOSTS` (nama host tambahan selain localhost).
 
