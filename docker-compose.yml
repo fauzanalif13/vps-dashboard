@@ -7,6 +7,12 @@
 #                  socket and the host's / under /host, so it is root-equivalent:
 #                  every change it makes is checked and written to its audit log.
 #
+#   vpsdash_tailscale  puts the panel on your tailnet as https://vpsdash.<tailnet>.ts.net
+#                  (userspace mode, no privileges). First run: open the login
+#                  link in `docker logs vpsdash_tailscale`, or set TS_AUTHKEY.
+#   vpsdash_sync   keeps this folder and GitHub in step and redeploys on change
+#                  (deploy/sync/sync.sh). Needs VD_REPO etc. in .env.
+#
 # Start:   docker compose up -d --build
 # Logs:    docker logs vpsdash_panel   (first run prints the setup token)
 name: vpsdash
@@ -58,8 +64,11 @@ services:
         condition: service_started
     environment:
       TZ: ${VD_TZ:-Asia/Makassar}
-      # Extra Host names to accept besides localhost/127.0.0.1 (comma list).
-      VD_HOSTS: ${VD_HOSTS:-}
+      # Host names to accept besides localhost/127.0.0.1 and Tailscale IPs
+      # (comma list, '*' allowed).
+      VD_HOSTS: ${VD_HOSTS:-vpsdash,vpsdash.*.ts.net}
+      # Believe X-Forwarded-For/-Proto only from the tailscale container.
+      VD_TRUSTED_PROXY: tailscale
     ports:
       - "127.0.0.1:${VD_PORT:-24817}:8080"
     volumes:
@@ -79,7 +88,70 @@ services:
       driver: json-file
       options: { max-size: "5m", max-file: "3" }
 
+  tailscale:
+    image: tailscale/tailscale:stable
+    container_name: vpsdash_tailscale
+    hostname: vpsdash
+    restart: unless-stopped
+    depends_on: [panel]
+    environment:
+      TS_HOSTNAME: vpsdash
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SOCKET: /tmp/tailscaled.sock
+      TS_USERSPACE: "true"
+      TS_AUTH_ONCE: "true"
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_SERVE_CONFIG: /config/serve.json
+    volumes:
+      - ts-state:/var/lib/tailscale
+      - ./deploy/tailscale/serve.json:/config/serve.json:ro
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }
+
+  sync:
+    build:
+      context: ./deploy/sync
+      args: { UID: "${VD_UID:-1000}", GID: "${VD_GID:-1000}" }
+    image: vpsdash-sync:local
+    container_name: vpsdash_sync
+    restart: unless-stopped
+    profiles: [sync]
+    group_add: ["${DOCKER_GID:-983}"]
+    environment:
+      REPO: ${VD_REPO:-}
+      REMOTE: ${VD_SYNC_REMOTE:-}
+      BRANCH: ${VD_SYNC_BRANCH:-main}
+      POLL: ${VD_SYNC_POLL:-30}
+      GIT_AUTHOR_NAME: ${VD_GIT_NAME:-vpsdash-sync}
+      GIT_AUTHOR_EMAIL: ${VD_GIT_EMAIL:-vpsdash-sync@localhost}
+      GIT_COMMITTER_NAME: ${VD_GIT_NAME:-vpsdash-sync}
+      GIT_COMMITTER_EMAIL: ${VD_GIT_EMAIL:-vpsdash-sync@localhost}
+      TZ: ${VD_TZ:-Asia/Makassar}
+    volumes:
+      # Same path as on the host, so `docker compose` run from here resolves
+      # build contexts and bind mounts the way the host does.
+      - ${VD_REPO:-./}:${VD_REPO:-/nonexistent}
+      - ${VD_SYNC_KEYS:-./deploy/sync/no-keys}:/keys:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }
+
 volumes:
   agent-data:
   panel-data:
   run:
+  ts-state:

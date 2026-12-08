@@ -50,6 +50,7 @@ func main() {
 			DataDir:      env("VD_PANEL_DATA", "/var/lib/vpsdash-panel"),
 			ExtraHosts:   os.Getenv("VD_HOSTS"),
 			CookieSecure: os.Getenv("VD_COOKIE_SECURE") == "true",
+			TrustedProxy: os.Getenv("VD_TRUSTED_PROXY"),
 			Log:          log,
 		})
 	case "health":

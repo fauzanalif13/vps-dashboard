@@ -41,10 +41,12 @@ func TestPasswordHash(t *testing.T) {
 }
 
 func TestSameOriginAndHost(t *testing.T) {
-	s := &Server{hosts: map[string]bool{}}
+	s := &Server{hosts: map[string]bool{"vpsdash": true}, globs: []string{"vpsdash.*.ts.net"}}
 	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
 	h := s.hostCheck(ok)
-	for host, want := range map[string]int{"localhost:9999": 200, "127.0.0.1:24817": 200, "[::1]:8080": 200, "evil.example:24817": 421, "evil.example": 421} {
+	for host, want := range map[string]int{"localhost:9999": 200, "127.0.0.1:24817": 200, "[::1]:8080": 200, "evil.example:24817": 421, "evil.example": 421,
+		"vpsdash": 200, "vpsdash.tail1a2b.ts.net": 200, "other.tail1a2b.ts.net": 421, "vpsdash.ts.net.evil.example": 421,
+		"100.101.102.103": 200, "[fd7a:115c:a1e0::1]:443": 200, "10.0.0.1": 421} {
 		r := httptest.NewRequest("GET", "/", nil)
 		r.Host = host
 		w := httptest.NewRecorder()
@@ -80,5 +82,24 @@ func TestLockout(t *testing.T) {
 	}
 	if l.locked("u:b") != 0 {
 		t.Fatal("other key locked")
+	}
+}
+
+func TestClientIPTrustedProxy(t *testing.T) {
+	defer func() { trusted = nil }()
+	trusted = &proxySet{names: []string{"x"}, ips: map[string]bool{"172.30.0.5": true}, at: time.Now()}
+	r := httptest.NewRequest("GET", "/", nil)
+	r.RemoteAddr = "172.30.0.5:1234"
+	r.Header.Set("X-Forwarded-For", "1.2.3.4, 100.90.1.2")
+	r.Header.Set("X-Forwarded-Proto", "https")
+	if ip := clientIP(r); ip != "100.90.1.2" {
+		t.Fatalf("trusted proxy: %s", ip)
+	}
+	if !viaHTTPS(r) {
+		t.Fatal("https via proxy not seen")
+	}
+	r.RemoteAddr = "172.30.0.9:1234"
+	if ip := clientIP(r); ip != "172.30.0.9" || viaHTTPS(r) {
+		t.Fatalf("untrusted peer believed: %s", ip)
 	}
 }

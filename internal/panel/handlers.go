@@ -18,8 +18,8 @@ func publicUser(u *User) map[string]any {
 		"disabled": u.Disabled, "created": u.Created, "lastSeen": u.LastSeen}
 }
 
-func (s *Server) setCookie(w http.ResponseWriter, tok string, maxAge int) {
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: tok, Path: "/", HttpOnly: true, Secure: s.opt.CookieSecure,
+func (s *Server) setCookie(w http.ResponseWriter, r *http.Request, tok string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: tok, Path: "/", HttpOnly: true, Secure: s.opt.CookieSecure || viaHTTPS(r),
 		SameSite: http.SameSiteStrictMode, MaxAge: maxAge})
 }
 
@@ -28,7 +28,7 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u *User) e
 	if err != nil {
 		return err
 	}
-	s.setCookie(w, tok, s.store.settings().MaxHours*3600)
+	s.setCookie(w, r, tok, s.store.settings().MaxHours*3600)
 	return nil
 }
 
@@ -190,7 +190,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) error {
 		h := hashToken(c.Value)
 		s.store.deleteSessions(func(ss *Session) bool { return ss.Hash == h })
 	}
-	s.setCookie(w, "", -1)
+	s.setCookie(w, r, "", -1)
 	writeJSON(w, 200, map[string]any{})
 	return nil
 }
