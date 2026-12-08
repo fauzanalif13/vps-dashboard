@@ -13,13 +13,14 @@ ssh -N -L 8443:127.0.0.1:24817 tamalanrea@IP-VPS
 
 ### Lewat Tailscale (tanpa SSH, bisa dari HP)
 
-Container `vpsdash_tailscale` memasang dashboard di jaringan pribadi Tailscale Anda sebagai **https://vpsdash.NAMA-TAILNET.ts.net**. Alamat ini hanya bisa dibuka dari perangkat yang login ke akun Tailscale yang sama, bukan dari internet umum.
+VPS ini sudah tergabung di Tailscale sebagai mesin **`tamalanrea`**. Container `vpsdash_forward` memasang dashboard di alamat Tailscale VPS itu, jadi dari laptop/HP yang login ke akun Tailscale yang sama cukup buka:
 
-1. Sekali saja: buka link login dari `docker logs vpsdash_tailscale 2>&1 | grep login.tailscale`, lalu masuk dengan akun Tailscale Anda.
-2. Di [admin Tailscale](https://login.tailscale.com/admin/dns), nyalakan **MagicDNS** dan **HTTPS Certificates**.
-3. Pasang aplikasi Tailscale di laptop/HP, login dengan akun yang sama, lalu buka alamat di atas.
+- **http://tamalanrea:24817** (MagicDNS), atau
+- **http://100.126.65.30:24817** (IP Tailscale VPS).
 
-Disarankan juga mematikan *key expiry* untuk mesin `vpsdash` di halaman Machines, supaya tidak perlu login ulang tiap 180 hari.
+Tidak perlu login Tailscale lagi, dan alamat ini tidak terlihat dari internet umum (port hanya dibuka di antarmuka `tailscale0`; lalu lintasnya sudah terenkripsi WireGuard).
+
+**Opsional, alamat HTTPS sendiri:** container `vpsdash_tailscale` bisa memasang dashboard sebagai **https://vpsdash.NAMA-TAILNET.ts.net**. Sekali saja: buka link dari `docker logs vpsdash_tailscale 2>&1 | grep -A2 Login` dan masuk dengan akun Tailscale Anda (link tetap berlaku sampai dipakai). Untuk HTTPS, nyalakan **MagicDNS** dan **HTTPS Certificates** di [admin Tailscale](https://login.tailscale.com/admin/dns); bila mesin lama bernama `vpsdash` yang offline masih ada di halaman Machines, hapus dulu agar nama ini tidak menjadi `vpsdash-1`.
 
 **Pertama kali:** ambil token setup, buat admin, lalu pindai QR dengan aplikasi autentikator (Google Authenticator, Aegis, 1Password, dll.).
 
@@ -33,9 +34,10 @@ docker logs vpsdash_panel 2>&1 | grep token
 |---|---|
 | Ringkasan | CPU, memori, swap, disk, jaringan, grafik 24 jam, container bermasalah, backup terakhir |
 | Docker | Semua container per proyek compose; start/stop/restart/jeda; log (ikuti, saring); detail (env, mount, jaringan); image (hapus, bersihkan); volume; network |
-| File | Folder yang diizinkan; buka/edit (deteksi bentrok), upload (drag & drop, progres), unduh (folder jadi zip), buat, ganti nama, pindah, salin, hapus, chmod, kompres zip/tar.gz, ekstrak, cari |
+| File | Folder yang diizinkan; buka/edit, pratinjau gambar (deteksi bentrok), upload (drag & drop, progres), unduh (folder jadi zip), buat, ganti nama, pindah, salin, hapus, chmod, kompres zip/tar.gz, ekstrak, cari |
 | Database | Postgres ditemukan otomatis; daftar database & tabel; telusuri baris; query SQL (baca-saja secara bawaan); dump `.sql.gz` |
 | Backup | Jadwal harian/mingguan/manual untuk database atau folder; retensi; unduh/hapus |
+| Terminal | Shell asli di VPS (sebagai user Anda, sama seperti SSH) dan sesi **Claude Code** satu klik; beberapa tab sesi; sesi tetap jalan walau browser ditutup dan layar diputar ulang saat dibuka lagi; tombol Esc/Tab/⇧Tab/Ctrl+C/panah untuk HP; layar penuh. **Upload gambar**: tempel (Ctrl+V), tarik ke terminal, atau tombol upload: file disimpan di `~/vpsdash-uploads/TANGGAL/` dan path-nya langsung diketik ke terminal, jadi Claude Code langsung membaca gambarnya |
 | Aktivitas | Audit log berantai hash, dengan verifikasi |
 | Pengaturan | Nama server, sesi & kunci login, folder & batas file, container dilindungi, server DB & izin query tulis, folder backup & sisa disk minimum, pengguna & peran, akun sendiri (password, 2FA, sesi) |
 
@@ -50,14 +52,15 @@ Semua bisa diatur dari menu **Pengaturan**, kecuali cara akses (port, publik/pri
 ## Keamanan (diadopsi dari Josjis)
 
 - **Dua proses.** `vpsdash_panel` (UI/API) berjalan sebagai uid 65532, root filesystem baca-saja, tanpa capability, dan tidak pernah menyentuh host. `vpsdash_agent` **tidak punya jaringan sama sekali** dan hanya menerima aksi bernama (43 aksi) lewat unix socket. Socket itu dicek dengan `SO_PEERCRED`, jadi hanya user panel yang boleh terhubung.
-- **Tidak ada "jalankan perintah".** Semua parameter divalidasi. Database diakses dengan `psql`/`pg_dump` di dalam container DB itu sendiri (argumen, tanpa shell), jadi dashboard tidak menyimpan password database.
+- **Agent tidak menjalankan perintah bebas.** Semua parameter divalidasi. Database diakses dengan `psql`/`pg_dump` di dalam container DB itu sendiri (argumen, tanpa shell), jadi dashboard tidak menyimpan password database.
 - **Akses file dikurung** dengan `os.Root` (Go 1.25): `..` dan symlink tidak bisa keluar dari folder yang diizinkan. Ekstrak arsip aman dari zip-slip. File baru ikut pemilik folder induknya (bukan root).
 - **Login**: Argon2id + TOTP wajib untuk semua akun, kode tidak bisa dipakai ulang, akun dikunci setelah beberapa kali gagal, cookie `HttpOnly` + `SameSite=Strict`.
 - **Web**: CSP ketat tanpa skrip inline, cek Host (anti DNS rebinding), cek Origin + header khusus (anti CSRF), rate limit.
 - **Audit**: setiap perubahan dicatat sebelum dijalankan, setiap pembacaan data sensitif juga dicatat, dalam log berantai SHA-256.
+- **Terminal hanya untuk admin**, dan dijalankan oleh layanan terpisah `vpsdash-term` di host sebagai user biasa (bukan root, bukan di agent). Socket-nya hanya menerima uid panel (`SO_PEERCRED`); halaman harus dari origin panel sendiri. Membuka, menyambung, menutup sesi, dan upload dicatat di audit log; isi ketikan tidak dicatat (sama seperti SSH).
 - Container yang **dilindungi** (bawaan: `gateway_proxy`, `tamalanrea_db`, `pelayanan_db`) hanya bisa di-stop/restart oleh admin, dengan mengetik namanya. Dashboard tidak bisa menghentikan dirinya sendiri.
 
-> Agent memegang Docker socket dan `/` host, jadi setara root. Karena itu panel dibuat sekecil mungkin dan hanya bisa dibuka lewat SSH tunnel.
+> Agent memegang Docker socket dan `/` host, jadi setara root. Karena itu panel dibuat sekecil mungkin dan hanya bisa dibuka lewat SSH tunnel atau Tailscale (jaringan pribadi Anda).
 
 ## Operasional
 
@@ -67,6 +70,18 @@ docker compose up -d --build      # pasang / perbarui
 docker compose logs -f            # log
 docker compose down               # matikan (data tetap)
 ```
+
+### Layanan terminal
+
+Halaman Terminal butuh layanan `vpsdash-term` (systemd *user service*, tanpa root):
+
+```sh
+~/vps-dashboard/deploy/term/install.sh     # pasang / perbarui (menutup sesi yang terbuka)
+systemctl --user status vpsdash-term       # status
+journalctl --user -u vpsdash-term -f       # log
+```
+
+`.env` harus berisi `VD_TERM_DIR=/home/tamalanrea/.local/state/vpsdash-term` (folder socket yang dipasang ke panel). Auto-sync membangun ulang container, tapi **tidak** memperbarui layanan terminal: jalankan `install.sh` lagi bila `internal/term` berubah.
 
 ### Auto-sync GitHub
 

@@ -38,7 +38,9 @@ type Options struct {
 	// TrustedProxy: comma list of host names (e.g. the tailscale container)
 	// whose X-Forwarded-For / X-Forwarded-Proto are believed.
 	TrustedProxy string
-	Log          *slog.Logger
+	// TermSocket is the terminal service's socket (see internal/term).
+	TermSocket string
+	Log        *slog.Logger
 }
 
 type Server struct {
@@ -50,6 +52,7 @@ type Server struct {
 	tickets *tickets
 	limiter *rateLimiter
 	hosts   map[string]bool
+	term    http.Handler
 	globs   []string // VD_HOSTS entries with '*', e.g. vpsdash.*.ts.net
 
 	setupMu    sync.Mutex
@@ -82,6 +85,7 @@ func Run(opt Options) error {
 		}
 	}
 	trusted = newProxySet(opt.TrustedProxy)
+	s.term = s.termProxy()
 	if st.userCount() == 0 {
 		s.setupToken = randomID(12)
 		opt.Log.Warn("BELUM ADA ADMIN. Buka dashboard lalu masukkan token setup ini", "token", s.setupToken)
@@ -166,6 +170,7 @@ func (s *Server) routes() http.Handler {
 	mux.Handle("GET /api/panel-settings", s.admin(s.handlePanelSettings))
 	mux.Handle("POST /api/panel-settings", s.admin(s.handlePanelSettingsSave))
 	mux.Handle("/api/a/{action}", s.api(s.handleAgent, true))
+	mux.Handle("/api/term/", s.admin(s.handleTerm))
 
 	return s.recoverer(s.headers(s.hostCheck(mux)))
 }
@@ -198,7 +203,7 @@ func (s *Server) recoverer(next http.Handler) http.Handler {
 func (s *Server) headers(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'")
+		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "no-referrer")

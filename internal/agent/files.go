@@ -488,6 +488,55 @@ func (a *Agent) registerFiles() {
 				}
 				return nil, zw.Close()
 			}},
+		// files.view shows an image inline. The type comes from the file's
+		// bytes, not its name, and only raster formats are served: an SVG
+		// could carry script.
+		&Action{Name: "files.view", Min: wire.RoleOperator, Audit: auditSensitive, Method: http.MethodGet, Stream: true, Target: fileTarget, Timeout: 5 * time.Minute,
+			Run: func(c *Call, p json.RawMessage) (any, error) {
+				var q fileP
+				if err := decode(p, &q); err != nil {
+					return nil, err
+				}
+				root, _, err := a.openRoot(q.Root, false)
+				if err != nil {
+					return nil, err
+				}
+				defer root.Close()
+				rel, err := relPath(q.Path)
+				if err != nil || rel == "." {
+					return nil, bad("path tidak valid")
+				}
+				fi, err := root.Stat(rel)
+				if err != nil {
+					return nil, fsErr(err)
+				}
+				if !fi.Mode().IsRegular() {
+					return nil, bad("bukan file biasa")
+				}
+				if fi.Size() > maxViewBytes {
+					return nil, bad("gambar lebih besar dari %d MB, unduh saja", maxViewBytes>>20)
+				}
+				f, err := root.Open(rel)
+				if err != nil {
+					return nil, fsErr(err)
+				}
+				defer f.Close()
+				head := make([]byte, 512)
+				n, _ := io.ReadFull(f, head)
+				ct := imageType(head[:n])
+				if ct == "" {
+					return nil, bad("bukan gambar yang bisa ditampilkan (PNG, JPEG, GIF, WebP, BMP)")
+				}
+				if _, err := f.Seek(0, io.SeekStart); err != nil {
+					return nil, fsErr(err)
+				}
+				h := c.W.Header()
+				h.Set("Content-Type", ct)
+				h.Set("Content-Length", strconv.FormatInt(fi.Size(), 10))
+				h.Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": path.Base(rel)}))
+				_, _ = io.Copy(c.W, f)
+				return nil, nil
+			}},
 		act("files.mkdir", wire.RoleAdmin, auditChange, func(c *Call, q *fileP) (any, error) {
 			root, _, err := a.openRoot(q.Root, true)
 			if err != nil {
@@ -1048,4 +1097,15 @@ func extract(ctx context.Context, root *os.Root, src string, dst *os.Root, budge
 		return 0, bad("format arsip yang didukung: .zip, .tar, .tar.gz, .tgz")
 	}
 	return count, nil
+}
+
+const maxViewBytes = 32 << 20
+
+// imageType sniffs head and returns a raster image MIME type, or "".
+func imageType(head []byte) string {
+	switch ct := http.DetectContentType(head); ct {
+	case "image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp":
+		return ct
+	}
+	return ""
 }

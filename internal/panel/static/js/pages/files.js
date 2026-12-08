@@ -1,4 +1,4 @@
-import { h, clear, icon, btn, iconBtn, act, download, bytes, dateTime, empty, loading, toast, fail, modal, confirmDialog, promptDialog, can } from '../ui.js';
+import { h, clear, icon, btn, iconBtn, act, download, bytes, dateTime, empty, loading, toast, fail, modal, confirmDialog, promptDialog, can, actURL } from '../ui.js';
 
 const ARCHIVE = /\.(zip|tar|tar\.gz|tgz)$/i;
 const join = (dir, name) => (dir && dir !== '.' ? dir + '/' + name : name);
@@ -292,6 +292,7 @@ function xhrUpload(file, params, onProgress) {
 
 // ----- viewer / editor -----
 async function openEditor({ rootId, root, path: p, writable: canWrite }) {
+  if (IMAGE.test(p)) return openImage({ rootId, root, path: p });
   const area = h('textarea', { class: 'field code', spellcheck: 'false', style: { width: '100%', height: '100%', minHeight: '300px', resize: 'none' } });
   const info = h('span', { class: 'muted', style: { fontSize: '12.5px' } });
   let mtime = 0, dirty = false, writable = false;
@@ -340,4 +341,19 @@ async function openEditor({ rootId, root, path: p, writable: canWrite }) {
     } finally { saveBtn.disabled = false; }
   }
   return m;
+}
+
+const IMAGE = /\.(png|jpe?g|gif|webp|bmp)$/i;
+
+function openImage({ rootId, root, path: p }) {
+  const msg = h('p', { class: 'muted', hidden: true, style: { margin: 0 } });
+  const img = h('img', { src: actURL('files.view', { root: rootId, path: p }), alt: p.split('/').pop(),
+    onerror: () => { img.hidden = true; msg.hidden = false; msg.textContent = 'Gambar tidak bisa ditampilkan. Unduh untuk membukanya.'; },
+    onload: () => { info.textContent = img.naturalWidth + ' × ' + img.naturalHeight + ' px'; } });
+  const info = h('span', { class: 'muted', style: { fontSize: '12.5px' } });
+  return modal({
+    title: p.split('/').pop(), size: 'wide',
+    body: h('div', { class: 'stack' }, h('div', { class: 'row' }, h('span', { class: 'mono muted ellipsis grow' }, root.path + '/' + p), info), h('div', { class: 'imgview' }, img, msg)),
+    actions: [() => btn('Unduh', { icon: 'download', onclick: () => download('files.download', { root: rootId, path: p }) }), (close) => btn('Tutup', { onclick: close })],
+  });
 }
