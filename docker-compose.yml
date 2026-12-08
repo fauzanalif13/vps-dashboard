@@ -1,0 +1,85 @@
+# VPS Dashboard: two containers from one image, following the Josjis split.
+#
+#   vpsdash_panel  web UI + API. No privileges, read-only root, listens only on
+#                  127.0.0.1 of the VPS. Reach it with an SSH tunnel.
+#   vpsdash_agent  does the work. No network at all; talks to the panel over a
+#                  unix socket only the panel's user may open. Has the Docker
+#                  socket and the host's / under /host, so it is root-equivalent:
+#                  every change it makes is checked and written to its audit log.
+#
+# Start:   docker compose up -d --build
+# Logs:    docker logs vpsdash_panel   (first run prints the setup token)
+name: vpsdash
+
+services:
+  agent:
+    build: .
+    image: vpsdash:local
+    container_name: vpsdash_agent
+    command: ["agent"]
+    user: "0:0"
+    network_mode: none
+    restart: unless-stopped
+    environment:
+      VD_HOST_PREFIX: /host
+      VD_PANEL_UID: "65532"
+      VD_SOCKET_GID: "10001"
+      VD_SELF: vpsdash_agent,vpsdash_panel
+      TZ: ${VD_TZ:-Asia/Makassar}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /:/host
+      - agent-data:/var/lib/vpsdash-agent
+      - run:/run/vpsdash
+    read_only: true
+    cap_drop: [ALL]
+    # Only what file management needs: read any file, keep ownership/modes.
+    cap_add: [CHOWN, DAC_OVERRIDE, DAC_READ_SEARCH, FOWNER, FSETID]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 192m
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD", "/vpsdash", "health", "agent"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }
+
+  panel:
+    image: vpsdash:local
+    container_name: vpsdash_panel
+    command: ["panel"]
+    user: "65532:10001"
+    restart: unless-stopped
+    depends_on:
+      agent:
+        condition: service_started
+    environment:
+      TZ: ${VD_TZ:-Asia/Makassar}
+      # Extra Host names to accept besides localhost/127.0.0.1 (comma list).
+      VD_HOSTS: ${VD_HOSTS:-}
+    ports:
+      - "127.0.0.1:${VD_PORT:-24817}:8080"
+    volumes:
+      - panel-data:/var/lib/vpsdash-panel
+      - run:/run/vpsdash
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD", "/vpsdash", "health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }
+
+volumes:
+  agent-data:
+  panel-data:
+  run:

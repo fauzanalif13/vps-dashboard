@@ -1,0 +1,243 @@
+import { h, clear, icon, btn, api, toast, fail, setUnauthorized, ROLE_LABEL, can, closeOverlays } from './ui.js';
+import overview from './pages/overview.js';
+import docker from './pages/docker.js';
+import files from './pages/files.js';
+import databases from './pages/db.js';
+import backups from './pages/backups.js';
+import activity from './pages/activity.js';
+import settings from './pages/settings.js';
+
+const root = document.getElementById('root');
+const state = { user: null, cleanup: null, collapsed: localStorage.getItem('vd.collapsed') === '1' };
+
+const NAV = [
+  ['Platform', [
+    ['overview', 'Ringkasan', 'grid', 'viewer', overview],
+    ['docker', 'Docker', 'box', 'viewer', docker],
+    ['files', 'File', 'folder', 'operator', files],
+    ['db', 'Database', 'db', 'operator', databases],
+  ]],
+  ['Data', [
+    ['backups', 'Backup', 'archive', 'operator', backups],
+  ]],
+  ['Admin', [
+    ['activity', 'Aktivitas', 'activity', 'admin', activity],
+    ['settings', 'Pengaturan', 'settings', 'viewer', settings],
+  ]],
+];
+
+function setTheme(t) {
+  document.documentElement.dataset.theme = t === 'light' ? 'light' : 'dark';
+}
+
+// Route: #/page/rest?query
+function parseRoute() {
+  const raw = location.hash.replace(/^#\/?/, '');
+  const [pathPart, qs] = raw.split('?');
+  const parts = pathPart.split('/').filter(Boolean).map(decodeURIComponent);
+  return { page: parts[0] || 'overview', rest: parts.slice(1), query: new URLSearchParams(qs || '') };
+}
+
+export function go(hash) { location.hash = hash; }
+
+// ---------- Sign in, setup, enrolment ----------
+
+function authShell(...kids) {
+  return h('div', { class: 'auth' }, h('div', { class: 'card authcard' },
+    h('div', { class: 'brand', style: { padding: 0 } }, h('img', { src: '/assets/logo.svg', alt: '' }), h('div', null, h('b', null, 'VPS Dashboard'), h('small', null, 'Panel server pribadi'))),
+    ...kids));
+}
+
+function errorLine() { return h('p', { class: 'bad', role: 'alert', hidden: true, style: { margin: 0, fontWeight: 700 } }); }
+function showErr(el, msg) { el.textContent = msg; el.hidden = !msg; }
+
+function renderLogin() {
+  setTheme(localStorage.getItem('vd.theme') || 'dark');
+  const user = h('input', { class: 'field', name: 'username', autocomplete: 'username', required: true, autocapitalize: 'off', spellcheck: 'false' });
+  const pass = h('input', { class: 'field', name: 'password', type: 'password', autocomplete: 'current-password', required: true });
+  const code = h('input', { class: 'field codein', name: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, pattern: '[0-9 ]*', placeholder: '••••••' });
+  const err = errorLine();
+  const submit = btn('Masuk', { kind: 'primary', icon: 'arrow', type: 'submit' });
+  const form = h('form', { class: 'form', onsubmit: async (e) => {
+    e.preventDefault();
+    submit.disabled = true;
+    showErr(err, '');
+    try {
+      const r = await api('/api/login', { method: 'POST', body: { username: user.value.trim(), password: pass.value, code: code.value } });
+      if (r.enroll) return renderEnroll(r.enroll, 'Akun ini belum punya aplikasi autentikator.');
+      if (r.needCode) { showErr(err, 'Masukkan kode 6 angka dari aplikasi autentikator.'); code.focus(); return; }
+      state.user = r.user;
+      start();
+    } catch (ex) { showErr(err, ex.message); code.value = ''; } finally { submit.disabled = false; }
+  } },
+  h('label', { class: 'lbl' }, 'Nama pengguna', user),
+  h('label', { class: 'lbl' }, 'Password', pass),
+  h('label', { class: 'lbl' }, 'Kode autentikator', code, h('span', { class: 'hint' }, 'Dari Google Authenticator, Aegis, 1Password, dsb.')),
+  err, submit);
+  clear(root, authShell(h('h1', { class: 'display' }, 'Masuk ', h('em', null, 'dulu.')), form));
+  user.focus();
+}
+
+function renderSetup() {
+  setTheme('dark');
+  const token = h('input', { class: 'field mono', autocomplete: 'off', spellcheck: 'false', required: true });
+  const user = h('input', { class: 'field', autocomplete: 'username', required: true, autocapitalize: 'off', spellcheck: 'false', value: 'admin' });
+  const pass = h('input', { class: 'field', type: 'password', autocomplete: 'new-password', required: true, minlength: 10 });
+  const pass2 = h('input', { class: 'field', type: 'password', autocomplete: 'new-password', required: true });
+  const err = errorLine();
+  const submit = btn('Buat admin', { kind: 'primary', icon: 'arrow', type: 'submit' });
+  const form = h('form', { class: 'form', onsubmit: async (e) => {
+    e.preventDefault();
+    if (pass.value !== pass2.value) return showErr(err, 'Kedua password tidak sama.');
+    submit.disabled = true;
+    try {
+      const r = await api('/api/setup', { method: 'POST', body: { token: token.value.trim(), username: user.value.trim(), password: pass.value } });
+      renderEnroll(r.enroll, 'Admin dibuat. Langkah terakhir: pasang autentikator.');
+    } catch (ex) { showErr(err, ex.message); } finally { submit.disabled = false; }
+  } },
+  h('p', { class: 'muted', style: { margin: 0 } }, 'Belum ada admin. Token setup ada di log container: ', h('code', null, 'docker logs vpsdash_panel')),
+  h('label', { class: 'lbl' }, 'Token setup', token),
+  h('label', { class: 'lbl' }, 'Nama pengguna admin', user),
+  h('label', { class: 'lbl' }, 'Password', pass, h('span', { class: 'hint' }, 'Minimal 10 karakter.')),
+  h('label', { class: 'lbl' }, 'Ulangi password', pass2),
+  err, submit);
+  clear(root, authShell(h('h1', { class: 'display' }, 'Mulai ', h('em', null, 'di sini.')), form));
+  token.focus();
+}
+
+function renderEnroll(en, lead) {
+  const code = h('input', { class: 'field codein', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, required: true, placeholder: '••••••' });
+  const err = errorLine();
+  const submit = btn('Aktifkan & masuk', { kind: 'primary', icon: 'check', type: 'submit' });
+  const form = h('form', { class: 'form', onsubmit: async (e) => {
+    e.preventDefault();
+    submit.disabled = true;
+    try {
+      const r = await api('/api/enroll', { method: 'POST', body: { ticket: en.ticket, code: code.value } });
+      state.user = r.user;
+      toast('Autentikator aktif.');
+      start();
+    } catch (ex) { showErr(err, ex.message); if (ex.status === 410) setTimeout(boot, 1500); } finally { submit.disabled = false; }
+  } },
+  h('p', { class: 'muted', style: { margin: 0 } }, lead, ' Pindai QR ini dengan aplikasi autentikator, lalu masukkan kodenya.'),
+  en.qr ? h('img', { class: 'qr', src: en.qr, alt: 'Kode QR autentikator' }) : null,
+  h('details', null, h('summary', { class: 'muted', style: { cursor: 'pointer' } }, 'Tidak bisa memindai? Masukkan kunci manual'), h('p', { class: 'secret' }, en.secret)),
+  h('label', { class: 'lbl' }, 'Kode 6 angka', code),
+  err, submit);
+  clear(root, authShell(h('h1', { class: 'display' }, 'Pasang ', h('em', null, '2FA.')), form));
+  code.focus();
+}
+
+// ---------- Shell ----------
+
+let shell = null;
+
+function buildShell() {
+  const u = state.user;
+  const pageEl = h('div', { class: 'page', id: 'page' });
+  const navEls = {};
+  const side = h('nav', { class: 'side', 'aria-label': 'Menu utama' },
+    h('a', { class: 'brand', href: '#/overview' }, h('img', { src: '/assets/logo.svg', alt: '' }), h('div', null, h('b', null, 'VPS Dashboard'), h('small', { id: 'srvname' }, 'Panel server'))),
+    NAV.map(([label, items]) => {
+      const vis = items.filter((it) => can(u, it[3]));
+      if (!vis.length) return null;
+      return [h('div', { class: 'navlabel' }, label), vis.map(([id, name, ic]) => (navEls[id] = h('a', { class: 'nav', href: '#/' + id, title: name }, icon(ic, 19), h('span', null, name))))];
+    }));
+  const menuWrap = h('div', { class: 'rel' });
+  let menuOpen = false;
+  const closeMenu = () => { menuOpen = false; menuWrap.querySelector('.menu')?.remove(); document.removeEventListener('click', outside); };
+  const outside = (e) => { if (!menuWrap.contains(e.target)) closeMenu(); };
+  const theme = document.documentElement.dataset.theme;
+  const pill = h('button', { class: 'userpill', type: 'button', 'aria-haspopup': 'menu', onclick: () => {
+    if (menuOpen) return closeMenu();
+    menuOpen = true;
+    const dark = document.documentElement.dataset.theme !== 'light';
+    menuWrap.appendChild(h('div', { class: 'menu', role: 'menu' },
+      h('div', { class: 'info' }, 'Masuk sebagai ', h('b', null, u.username), ' · ', ROLE_LABEL[u.role]),
+      h('button', { role: 'menuitem', onclick: async () => {
+        const t = dark ? 'light' : 'dark';
+        setTheme(t); localStorage.setItem('vd.theme', t); closeMenu();
+        try { await api('/api/account/theme', { method: 'POST', body: { theme: t } }); state.user.theme = t; } catch (e) { fail(e); }
+      } }, icon(dark ? 'sun' : 'moon', 18), dark ? 'Mode terang' : 'Mode gelap'),
+      h('a', { role: 'menuitem', href: '#/settings/account', onclick: closeMenu }, icon('user', 18), 'Akun saya'),
+      h('div', { class: 'sep' }),
+      h('button', { role: 'menuitem', onclick: logout }, icon('logout', 18), 'Keluar')));
+    setTimeout(() => document.addEventListener('click', outside));
+  } }, h('span', { class: 'dot ok' }), h('span', { class: 'uname' }, u.username), h('span', { class: 'avatar' }, u.username.slice(0, 1)));
+  menuWrap.appendChild(pill);
+  void theme;
+
+  const app = h('div', { class: 'app' + (state.collapsed ? ' collapsed' : '') });
+  const scrim = h('div', { class: 'scrim', hidden: true, onclick: () => { app.classList.remove('open'); scrim.hidden = true; } });
+  const toggle = h('button', { class: 'iconbtn', type: 'button', title: 'Buka/tutup menu', 'aria-label': 'Buka/tutup menu', onclick: () => {
+    if (window.matchMedia('(max-width: 900px)').matches) { app.classList.add('open'); scrim.hidden = false; return; }
+    state.collapsed = !state.collapsed;
+    localStorage.setItem('vd.collapsed', state.collapsed ? '1' : '0');
+    app.classList.toggle('collapsed', state.collapsed);
+  } }, icon('sidebar', 20));
+  const main = h('main', { class: 'main' }, h('header', { class: 'top' }, toggle, h('div', { class: 'spacer' }), menuWrap), pageEl);
+  app.append(side, scrim, main);
+  side.addEventListener('click', (e) => { if (e.target.closest('a')) { app.classList.remove('open'); scrim.hidden = true; } });
+  clear(root, app);
+  return { pageEl, navEls };
+}
+
+async function logout() {
+  try { await api('/api/logout', { method: 'POST', body: {} }); } catch { /* ignore */ }
+  state.user = null;
+  shell = null;
+  renderLogin();
+}
+
+function route() {
+  if (!state.user) return;
+  if (!shell) shell = buildShell();
+  const r = parseRoute();
+  let found = null;
+  for (const [, items] of NAV) for (const it of items) if (it[0] === r.page) found = it;
+  if (!found || !can(state.user, found[3])) { if (r.page !== 'overview') return go('#/overview'); found = NAV[0][1][0]; }
+  for (const [id, el] of Object.entries(shell.navEls)) el.classList.toggle('on', id === found[0]);
+  if (state.cleanup) { try { state.cleanup(); } catch { /* ignore */ } state.cleanup = null; }
+  closeOverlays();
+  clear(shell.pageEl);
+  document.title = found[1] + ' · VPS Dashboard';
+  const ctx = { user: state.user, route: r, go, setServerName: (n) => { const el = document.getElementById('srvname'); if (el) el.textContent = n; } };
+  try {
+    state.cleanup = found[4](shell.pageEl, ctx) || null;
+  } catch (e) { fail(e); }
+  shell.pageEl.parentElement.scrollTo?.(0, 0);
+  window.scrollTo(0, 0);
+}
+
+function start() {
+  setTheme(state.user.theme || 'dark');
+  localStorage.setItem('vd.theme', state.user.theme || 'dark');
+  shell = null;
+  if (!location.hash) location.hash = '#/overview';
+  route();
+}
+
+async function boot() {
+  try {
+    const s = await api('/api/state');
+    if (s.setup) return renderSetup();
+    if (!s.user) return renderLogin();
+    state.user = s.user;
+    start();
+  } catch (e) {
+    clear(root, authShell(h('h1', { class: 'display' }, 'Tidak ', h('em', null, 'tersambung.')), h('p', { class: 'muted' }, e.message), btn('Coba lagi', { kind: 'primary', icon: 'refresh', onclick: boot })));
+  }
+}
+
+setUnauthorized(() => {
+  if (!state.user) return;
+  state.user = null;
+  shell = null;
+  if (state.cleanup) { try { state.cleanup(); } catch { /* ignore */ } state.cleanup = null; }
+  closeOverlays();
+  toast('Sesi berakhir. Silakan masuk lagi.', true);
+  renderLogin();
+});
+
+window.addEventListener('hashchange', route);
+boot();
