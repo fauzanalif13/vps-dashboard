@@ -17,7 +17,7 @@ BRANCH=${BRANCH:-main}
 REMOTE=${REMOTE:?}
 QUIET=${QUIET:-8}
 POLL=${POLL:-30}
-DEPLOY_SERVICES=${DEPLOY_SERVICES:-agent panel tailscale}
+DEPLOY_SERVICES=${DEPLOY_SERVICES:-agent panel forward tailscale}
 # Paths that make up the running dashboard.
 DEPLOY_PATHS=(Dockerfile go.mod go.sum main.go internal docker-compose.yml deploy/tailscale)
 
