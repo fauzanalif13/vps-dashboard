@@ -1,0 +1,16 @@
+# Terminal service for VPS Dashboard: real shells (and Claude Code) for the
+# panel's Terminal page. Runs as you, not root. Installed by install.sh.
+[Unit]
+Description=VPS Dashboard terminal (shell & Claude Code di browser)
+After=default.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/lib/vpsdash/vpsdash term
+Environment=VD_TERM_SOCKET=%h/.local/state/vpsdash-term/term.sock
+Environment=VD_TERM_ALLOW_UIDS=65532
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

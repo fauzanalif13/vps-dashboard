@@ -1,0 +1,257 @@
+import { h, clear, icon, iconBtn, btn, api, toast, fail, empty, loading, confirmDialog, bytes, ApiError } from '../ui.js';
+
+// Terminal: a real shell on the VPS (as the login user), the same as over
+// SSH, so Claude Code runs here too. Sessions keep running when the page is
+// closed; opening the page again replays the screen and carries on.
+
+let mod = null;
+async function loadXterm() {
+  if (!mod) {
+    if (!document.querySelector('link[data-xterm]')) document.head.append(h('link', { rel: 'stylesheet', href: '/assets/vendor/xterm/xterm.css', 'data-xterm': '' }));
+    const [x, f] = await Promise.all([import('/assets/vendor/xterm/xterm.esm.js'), import('/assets/vendor/xterm/addon-fit.esm.js')]);
+    mod = { Terminal: x.Terminal, FitAddon: f.FitAddon };
+  }
+  return mod;
+}
+
+const enc = new TextEncoder();
+const shellQuote = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? s : "'" + s.replace(/'/g, "'\\''") + "'");
+
+async function upload(file) {
+  let res;
+  try {
+    res = await fetch('/api/term/upload?name=' + encodeURIComponent(file.name || 'gambar.png'), {
+      method: 'POST', body: file, credentials: 'same-origin',
+      headers: { 'X-Requested-With': 'vpsdash', 'Content-Type': 'application/octet-stream' },
+    });
+  } catch { throw new ApiError(0, 'Tidak bisa menghubungi server.'); }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, (data && data.error) || `Galat ${res.status}`);
+  return data;
+}
+
+export default function terminal(el, ctx) {
+  let stopped = false, info = null, sessions = [], current = null, ws = null, term = null, fit = null, ro = null;
+  let retryT = null, pollT = null, retries = 0, exited = false;
+
+  const tabs = h('div', { class: 'termtabs', role: 'tablist', 'aria-label': 'Sesi terminal' });
+  const status = h('span', { class: 'termstatus' });
+  const host = h('div', { class: 'termhost' });
+  const dropHint = h('div', { class: 'termdrop', hidden: true }, icon('upload', 28), h('b', null, 'Lepas untuk upload'), h('span', null, 'Path file langsung diketik ke terminal'));
+  const box = h('div', { class: 'termbox' }, host, dropHint);
+  const fileIn = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: () => { const f = [...fileIn.files]; fileIn.value = ''; if (f.length) sendFiles(f); } });
+  const card = h('div', { class: 'card flat termcard' });
+  const chip = h('span', { class: 'chip' }, h('span', { class: 'dot' }), 'Memeriksa…');
+
+  el.append(
+    h('div', { class: 'head' }, h('h1', { class: 'display md' }, 'Termi', h('em', null, 'nal.')), h('div', { class: 'chips' }, chip)),
+    h('p', { class: 'sub' }, 'Shell asli di VPS, sama seperti lewat SSH. Jalankan Claude Code di sini; sesi tetap berjalan walau halaman ditutup. Tempel (Ctrl+V) atau tarik gambar ke terminal untuk mengunggahnya, path-nya langsung diketik.'),
+    card, fileIn);
+
+  // ---------- keys for phones (no Esc, Tab or arrows on the keyboard) ----------
+  const key = (label, seq, title) => h('button', { class: 'termkey', type: 'button', title: title || label,
+    onmousedown: (e) => e.preventDefault(),
+    onclick: () => { send(typeof seq === 'function' ? seq() : seq); term?.focus(); } }, label);
+  const app = () => term && term.modes.applicationCursorKeysMode;
+  const arrow = (c) => () => (app() ? '\x1bO' : '\x1b[') + c;
+  const keybar = h('div', { class: 'termkeys' },
+    key('Esc', '\x1b', 'Escape (hentikan Claude)'), key('Tab', '\t'), key('⇧Tab', '\x1b[Z', 'Shift+Tab (ganti mode Claude)'),
+    key('Ctrl+C', '\x03'), key('Ctrl+D', '\x04'),
+    key('↑', arrow('A'), 'Atas'), key('↓', arrow('B'), 'Bawah'), key('←', arrow('D'), 'Kiri'), key('→', arrow('C'), 'Kanan'), key('⏎', '\r', 'Enter'),
+    h('span', { class: 'spacer' }), status,
+    iconBtn('upload', 'Upload gambar ke VPS & ketik path-nya', () => { if (!current) return toast('Buka sesi dulu.', true); fileIn.click(); }, { sm: true }),
+    iconBtn('sidebar', 'Layar penuh', () => { card.classList.toggle('termfull'); setTimeout(doFit, 50); term?.focus(); }, { sm: true }));
+
+  function setStatus(text, kind = '') { status.textContent = text; status.className = 'termstatus ' + kind; }
+
+  function send(data) {
+    if (ws && ws.readyState === 1) ws.send(typeof data === 'string' ? enc.encode(data) : data);
+  }
+
+  // ---------- sessions ----------
+  async function refresh() {
+    try {
+      const r = await api('/api/term/sessions');
+      sessions = r.sessions || [];
+      drawTabs();
+      return true;
+    } catch (e) { if (!stopped) setStatus(e.message, 'bad'); return false; }
+  }
+
+  function drawTabs() {
+    clear(tabs, sessions.map((s) => h('div', { class: 'termtab' + (s.id === current ? ' on' : ''), role: 'tab', 'aria-selected': String(s.id === current) },
+      h('button', { type: 'button', class: 'termtab-main', title: `${s.title} · dibuka ${new Date(s.started).toLocaleString('id-ID')} oleh ${s.actor || '?'}`, onclick: () => { if (s.id !== current) connect(s.id); else term?.focus(); } },
+        h('span', { class: 'dot ' + (s.alive ? 'ok' : '') }), icon(s.kind === 'claude' ? 'shield' : 'terminal', 15), h('span', { class: 'ellipsis' }, s.title)),
+      h('button', { type: 'button', class: 'termtab-x', title: s.alive ? 'Hentikan & tutup sesi' : 'Tutup', 'aria-label': 'Tutup ' + s.title, onclick: () => kill(s) }, icon('close', 13)))),
+    h('button', { type: 'button', class: 'termtab add', title: 'Shell baru', onclick: () => create('shell') }, icon('plus', 15), 'Shell'),
+    info && info.claude && h('button', { type: 'button', class: 'termtab add accent', title: 'Sesi Claude Code baru', onclick: () => create('claude') }, icon('plus', 15), 'Claude Code'));
+  }
+
+  async function create(kind) {
+    try {
+      const dims = term ? { cols: term.cols, rows: term.rows } : {};
+      const s = await api('/api/term/sessions', { method: 'POST', body: { kind, ...dims } });
+      sessions.push(s);
+      connect(s.id);
+    } catch (e) { fail(e); }
+  }
+
+  async function kill(s) {
+    if (s.alive && !(await confirmDialog({ title: 'Hentikan ' + s.title + '?', text: 'Semua proses di sesi ini (termasuk Claude Code yang sedang bekerja) akan dihentikan.', ok: 'Hentikan', danger: true }))) return;
+    try {
+      await api(`/api/term/sessions/${s.id}/kill`, { method: 'POST', body: {} });
+      if (s.id === current) { disconnect(); current = null; }
+      await refresh();
+      if (!current) pickDefault();
+    } catch (e) { fail(e); }
+  }
+
+  function remember(id) {
+    localStorage.setItem('vd.term', id || '');
+    history.replaceState(null, '', id ? '#/terminal/' + id : '#/terminal');
+  }
+
+  function pickDefault() {
+    const want = ctx.route.rest[0] || localStorage.getItem('vd.term');
+    const s = sessions.find((x) => x.id === want) || sessions.find((x) => x.alive) || sessions[0];
+    if (s) connect(s.id); else showEmpty();
+  }
+
+  function showEmpty() {
+    current = null;
+    remember(null);
+    drawTabs();
+    term?.reset();
+    term?.write('\x1b[2mBelum ada sesi. Klik "Shell" atau "Claude Code" di atas untuk mulai.\x1b[0m\r\n');
+    setStatus('');
+  }
+
+  // ---------- connection ----------
+  function disconnect() {
+    clearTimeout(retryT);
+    if (ws) { const w = ws; ws = null; w.onclose = null; try { w.close(); } catch { /* ignore */ } }
+  }
+
+  function connect(id) {
+    disconnect();
+    current = id;
+    exited = false;
+    remember(id);
+    drawTabs();
+    term.reset();
+    setStatus('Menyambung…');
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const sock = new WebSocket(`${proto}//${location.host}/api/term/sessions/${encodeURIComponent(id)}/attach`);
+    sock.binaryType = 'arraybuffer';
+    ws = sock;
+    sock.onopen = () => {
+      retries = 0;
+      setStatus('Tersambung', 'ok');
+      sock.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
+      term.focus();
+    };
+    sock.onmessage = (e) => {
+      if (typeof e.data !== 'string') { term.write(new Uint8Array(e.data)); return; }
+      let m = null;
+      try { m = JSON.parse(e.data); } catch { return; }
+      if (m.type === 'exit') {
+        exited = true;
+        term.write(`\r\n\x1b[2m[proses selesai, kode ${m.code}. Buka sesi baru dari tombol di atas.]\x1b[0m\r\n`);
+        setStatus('Selesai');
+        refresh();
+      }
+    };
+    sock.onclose = async () => {
+      if (ws !== sock || stopped) return;
+      ws = null;
+      if (exited) return;
+      setStatus('Terputus, menyambung ulang…', 'warn');
+      if (!(await refresh())) { retryT = setTimeout(() => connect(id), Math.min(15000, 1000 * 2 ** retries++)); return; }
+      if (!sessions.find((x) => x.id === id)) { toast('Sesi sudah tidak ada.', true); pickDefault(); return; }
+      retryT = setTimeout(() => { if (current === id && !stopped) connect(id); }, Math.min(15000, 500 * 2 ** retries++));
+    };
+  }
+
+  // Reconnect at once when the phone/tab comes back.
+  const onVisible = () => { if (document.visibilityState === 'visible' && current && !ws && !exited) connect(current); };
+  document.addEventListener('visibilitychange', onVisible);
+
+  // ---------- uploads ----------
+  async function sendFiles(files) {
+    if (!current || !ws) return toast('Buka sesi terminal dulu.', true);
+    const paths = [];
+    for (const f of files) {
+      if (info && f.size > info.maxUpload) { toast(`${f.name}: lebih dari ${bytes(info.maxUpload)}`, true); continue; }
+      setStatus(`Mengunggah ${f.name || 'gambar'} (${bytes(f.size)})…`, 'warn');
+      try { const r = await upload(f); paths.push(r.path); } catch (e) { fail(e); }
+    }
+    setStatus(ws ? 'Tersambung' : 'Terputus', ws ? 'ok' : 'warn');
+    if (!paths.length) return;
+    // Typed as a paste, the same as dropping a file into a native terminal,
+    // so Claude Code picks images up as attachments.
+    term.paste(paths.map(shellQuote).join(' ') + ' ');
+    term.focus();
+    toast(paths.length === 1 ? 'Diunggah ke ' + paths[0] : paths.length + ' file diunggah.');
+  }
+
+  host.addEventListener('paste', (e) => {
+    const files = [...(e.clipboardData?.files || [])];
+    if (files.length) { e.preventDefault(); e.stopPropagation(); sendFiles(files); }
+  }, true);
+  box.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); dropHint.hidden = false; } });
+  box.addEventListener('dragleave', (e) => { if (!box.contains(e.relatedTarget)) dropHint.hidden = true; });
+  box.addEventListener('drop', (e) => { e.preventDefault(); dropHint.hidden = true; if (e.dataTransfer.files.length) sendFiles([...e.dataTransfer.files]); });
+
+  function doFit() { try { fit?.fit(); } catch { /* not visible yet */ } }
+
+  // ---------- start ----------
+  async function start() {
+    clear(card, loading());
+    try {
+      info = await api('/api/term/info');
+    } catch (e) {
+      clear(chip, h('span', { class: 'dot bad' }), 'Tidak aktif');
+      clear(card, h('div', { style: { padding: '24px' } }, empty('Layanan terminal belum berjalan', e.message)));
+      return;
+    }
+    if (stopped) return;
+    clear(chip, h('span', { class: 'dot ok' }), info.user + ' @ VPS');
+    chip.title = 'Shell: ' + info.shell + ' · upload ke ' + info.uploadDir;
+    clear(card, h('div', { class: 'cardhead termhead' }, tabs), box, keybar);
+    let X;
+    try { X = await loadXterm(); } catch (e) { clear(card, empty('Gagal memuat terminal', e.message)); return; }
+    if (stopped) return;
+    term = new X.Terminal({
+      cursorBlink: true, fontSize: window.matchMedia('(max-width: 600px)').matches ? 12 : 14, scrollback: 10000,
+      fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, "Cascadia Mono", "DejaVu Sans Mono", "Liberation Mono", "DM Mono", monospace',
+      allowProposedApi: false, macOptionIsMeta: true, rightClickSelectsWord: true,
+      theme: { background: '#0e0e10', foreground: '#f4f2ec', cursor: '#cfff4a', cursorAccent: '#0e0e10', selectionBackground: 'rgba(207,255,74,.28)',
+        black: '#1d1d22', brightBlack: '#75757d', red: '#ff8a7a', brightRed: '#ffa89b', green: '#4fbf67', brightGreen: '#cfff4a',
+        yellow: '#ffc76a', brightYellow: '#ffd98f', blue: '#9ed8ff', brightBlue: '#bfe6ff', magenta: '#b4a0ff', brightMagenta: '#cfc2ff',
+        cyan: '#7fe0d6', brightCyan: '#a8efe7', white: '#d8d6d0', brightWhite: '#ffffff' },
+    });
+    fit = new X.FitAddon();
+    term.loadAddon(fit);
+    term.open(host);
+    term.onData((d) => send(d));
+    term.onBinary((d) => { const b = new Uint8Array(d.length); for (let i = 0; i < d.length; i++) b[i] = d.charCodeAt(i) & 255; send(b); });
+    term.onResize(({ cols, rows }) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'resize', cols, rows })); });
+    ro = new ResizeObserver(() => doFit());
+    ro.observe(box);
+    doFit();
+    await refresh();
+    if (stopped) return;
+    pickDefault();
+    pollT = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 8000);
+  }
+  start();
+
+  return () => {
+    stopped = true;
+    clearInterval(pollT);
+    document.removeEventListener('visibilitychange', onVisible);
+    disconnect();
+    ro?.disconnect();
+    term?.dispose();
+  };
+}

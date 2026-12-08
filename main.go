@@ -1,4 +1,4 @@
-// vpsdash: one binary, three modes (agent, panel, health).
+// vpsdash: one binary, five modes (agent, panel, term, forward, health).
 // Command vpsdash is a small server dashboard in one binary with two modes,
 // following the Josjis split: "panel" serves the web UI without privileges and
 // "agent" performs a fixed list of named actions on the host.
@@ -9,11 +9,14 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strconv"
 	"time"
 	_ "time/tzdata"
 
 	"vpsdash/internal/agent"
+	"vpsdash/internal/fwd"
 	"vpsdash/internal/panel"
+	"vpsdash/internal/term"
 	"vpsdash/internal/wire"
 )
 
@@ -27,7 +30,7 @@ func env(k, def string) string {
 func main() {
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: vpsdash panel|agent|health")
+		fmt.Fprintln(os.Stderr, "usage: vpsdash panel|agent|term|forward|health")
 		os.Exit(2)
 	}
 	sock := env("VD_SOCKET", "/run/vpsdash/agent.sock")
@@ -52,7 +55,26 @@ func main() {
 			ExtraHosts:   os.Getenv("VD_HOSTS"),
 			CookieSecure: os.Getenv("VD_COOKIE_SECURE") == "true",
 			TrustedProxy: os.Getenv("VD_TRUSTED_PROXY"),
+			TermSocket:   env("VD_TERM_SOCKET", "/run/vpsdash-term/term.sock"),
 			Log:          log,
+		})
+	case "term":
+		// Runs on the host as the login user (systemd user service), not in
+		// a container: see deploy/term.
+		home, _ := os.UserHomeDir()
+		err = term.Run(term.Options{
+			Socket:    env("VD_TERM_SOCKET", home+"/.local/state/vpsdash-term/term.sock"),
+			AllowUIDs: env("VD_TERM_ALLOW_UIDS", "65532"),
+			UploadDir: os.Getenv("VD_UPLOAD_DIR"),
+			Log:       log,
+		})
+	case "forward":
+		port, _ := strconv.Atoi(env("VD_FWD_PORT", "24817"))
+		err = fwd.Run(fwd.Options{
+			Iface: env("VD_FWD_IFACE", "tailscale0"),
+			Port:  port,
+			To:    env("VD_FWD_TO", "127.0.0.1:24817"),
+			Log:   log,
 		})
 	case "health":
 		// Container health checks: "health" asks the panel, "health agent"

@@ -127,7 +127,7 @@ export async function api(path, { method = 'GET', body } = {}) {
     opts.body = JSON.stringify(body);
   }
   let res;
-  try { res = await fetch(path, opts); } catch { throw new ApiError(0, 'Tidak bisa menghubungi server. Apakah tunnel SSH masih tersambung?'); }
+  try { res = await fetch(path, opts); } catch { throw new ApiError(0, 'Tidak bisa menghubungi server. Apakah Tailscale/tunnel SSH masih tersambung?'); }
   let data = null;
   const ct = res.headers.get('Content-Type') || '';
   if (ct.includes('json')) data = await res.json().catch(() => null);

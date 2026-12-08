@@ -7,9 +7,14 @@
 #                  socket and the host's / under /host, so it is root-equivalent:
 #                  every change it makes is checked and written to its audit log.
 #
-#   vpsdash_tailscale  puts the panel on your tailnet as https://vpsdash.<tailnet>.ts.net
-#                  (userspace mode, no privileges). First run: open the login
-#                  link in `docker logs vpsdash_tailscale`, or set TS_AUTHKEY.
+#   vpsdash_forward  publishes the panel on the VPS's own Tailscale address
+#                  (http://<host>:24817 from your tailnet devices). Uses the
+#                  host's existing Tailscale login, so nothing to sign in.
+#   vpsdash_tailscale  optional extra name https://vpsdash.<tailnet>.ts.net
+#                  (userspace mode, no privileges). Open the login link in
+#                  `docker logs vpsdash_tailscale` once; it stays valid.
+#   Terminal page  talks to vpsdash-term, a systemd *user* service on the host
+#                  (deploy/term/install.sh), mounted below as /run/vpsdash-term.
 #   vpsdash_sync   keeps this folder and GitHub in step and redeploys on change
 #                  (deploy/sync/sync.sh). Needs VD_REPO etc. in .env.
 #
@@ -74,6 +79,9 @@ services:
     volumes:
       - panel-data:/var/lib/vpsdash-panel
       - run:/run/vpsdash
+      # Folder holding the terminal service's socket (absolute path in .env,
+      # created by deploy/term/install.sh). Unset: Terminal page is off.
+      - ${VD_TERM_DIR:-term-off}:/run/vpsdash-term:ro
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -88,23 +96,41 @@ services:
       driver: json-file
       options: { max-size: "5m", max-file: "3" }
 
+  forward:
+    image: vpsdash:local
+    container_name: vpsdash_forward
+    command: ["forward"]
+    user: "65532:10001"
+    network_mode: host
+    restart: unless-stopped
+    depends_on: [panel]
+    environment:
+      VD_FWD_IFACE: ${VD_TS_IFACE:-tailscale0}
+      VD_FWD_PORT: ${VD_TS_PORT:-24817}
+      VD_FWD_TO: 127.0.0.1:${VD_PORT:-24817}
+      TZ: ${VD_TZ:-Asia/Makassar}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }
+
   tailscale:
     image: tailscale/tailscale:stable
     container_name: vpsdash_tailscale
     hostname: vpsdash
     restart: unless-stopped
     depends_on: [panel]
+    entrypoint: ["/bin/sh", "/run.sh"]
     environment:
       TS_HOSTNAME: vpsdash
-      TS_STATE_DIR: /var/lib/tailscale
-      TS_SOCKET: /tmp/tailscaled.sock
-      TS_USERSPACE: "true"
-      TS_AUTH_ONCE: "true"
       TS_AUTHKEY: ${TS_AUTHKEY:-}
-      TS_SERVE_CONFIG: /config/serve.json
     volumes:
       - ts-state:/var/lib/tailscale
-      - ./deploy/tailscale/serve.json:/config/serve.json:ro
+      - ./deploy/tailscale/run.sh:/run.sh:ro
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
@@ -155,3 +181,4 @@ volumes:
   panel-data:
   run:
   ts-state:
+  term-off:
