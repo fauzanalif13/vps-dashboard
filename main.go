@@ -1,3 +1,4 @@
+// vpsdash: one binary, three modes (agent, panel, health).
 // Command vpsdash is a small server dashboard in one binary with two modes,
 // following the Josjis split: "panel" serves the web UI without privileges and
 // "agent" performs a fixed list of named actions on the host.
