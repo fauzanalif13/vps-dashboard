@@ -95,11 +95,8 @@ export default function terminal(el, ctx) {
   const provText = h('span', null, 'Provider: …');
   const modelText = h('span', null, 'Model: default');
   const provBtn = h('button', { class: 'termkey', type: 'button', title: 'Pilih provider', onclick: () => pickProvider() }, provText);
-  const modelBtn = h('button', { class: 'termkey', type: 'button', title: 'Pilih model — memilih model langsung membuka tab Claude Code baru', onclick: () => pickModel() }, modelText);
-  const reloadBtn = btn('Reload', { icon: 'refresh', sm: true, title: 'Muat ulang daftar provider/model dari OmniRoute (tanpa reload halaman)', onclick: () => reloadRouter() });
-  const saveModelBtn = btn('Simpan model', { icon: 'check', sm: true, onclick: () => saveGlobalModel() });
-  const startBtn = btn('Mulai Claude', { kind: 'primary', icon: 'play', sm: true, onclick: () => startClaude() });
-  startBtn.style.display = 'none';
+  const modelBtn = h('button', { class: 'termkey', type: 'button', title: 'Pilih model — langsung disimpan dan membuka tab Claude Code baru', onclick: () => pickModel() }, modelText);
+  const reloadBtn = iconBtn('refresh', 'Muat ulang daftar provider/model dari OmniRoute (tanpa reload halaman)', () => reloadRouter(), { sm: true });
 
   el.append(
     h('div', { class: 'head' }, h('h1', { class: 'display md' }, 'Termi', h('em', null, 'nal.')), h('div', { class: 'chips' }, chip)),
@@ -123,7 +120,7 @@ export default function terminal(el, ctx) {
   // connection status, and the few utility actions. The on-screen keyboard
   // keys live in their own row and are hidden on desktop by default.
   const topbar = h('div', { class: 'termtop' },
-    reloadBtn, provBtn, modelBtn, saveModelBtn, startBtn,
+    reloadBtn, provBtn, modelBtn,
     h('span', { class: 'spacer' }), modelBadge, status,
     iconBtn('upload', 'Upload gambar ke VPS & ketik path-nya', () => { if (!current) return toast('Buka sesi dulu.', true); fileIn.click(); }, { sm: true }),
     iconBtn('grid', 'Susunan tab: vertikal (samping) / horizontal (atas)', () => setVertical(!vertical), { sm: true }),
@@ -151,11 +148,6 @@ export default function terminal(el, ctx) {
     try { localStorage.setItem('vd.term.models', JSON.stringify(sessionModel)); } catch { /* private mode */ }
   }
 
-  function startClaude() {
-    toast(modelPickValue ? 'Membuka Claude Code dengan ' + bareId(modelPickValue) + '…' : 'Membuka Claude Code (default)…');
-    create('claude');
-  }
-
   // Reload only the provider/model data, not the whole page.
   async function reloadRouter() {
     reloadBtn.disabled = true;
@@ -172,21 +164,19 @@ export default function terminal(el, ctx) {
     }
   }
 
-  // Write the chosen model as the global default (same setting as AI Router).
-  async function saveGlobalModel() {
-    if (!modelPickValue) return toast('Pilih Provider → Model dulu.', true);
-    const label = modelPickValue === 'auto' ? 'auto (router memilih)' : modelPickValue;
-    const ok = await confirmDialog({
-      title: 'Jadikan model default?',
-      text: `Semua sesi Claude Code baru di VPS ini akan memakai ${label}. Sesi yang sedang berjalan tidak berubah.`,
-      ok: 'Simpan',
-    });
-    if (!ok) return;
+  // Picking a model both persists it as the default and opens a fresh Claude
+  // Code tab, so there is no separate "Simpan model" step. A small toast tells
+  // the user the choice stuck.
+  async function useModel(id) {
+    const label = id === 'auto' ? 'auto (router memilih)' : bareId(id);
     try {
-      await act('router.model.set', { model: modelPickValue });
-      currentModel = modelPickValue;
-      toast('Model default disimpan: ' + label + '.');
-    } catch (e) { fail(e); }
+      await act('router.model.set', { model: id });
+      currentModel = id;
+      toast('Model disimpan: ' + label);
+    } catch (e) {
+      fail(e);
+    }
+    create('claude');
   }
 
   // ---------- model for the next Claude tab ----------
@@ -268,10 +258,9 @@ export default function terminal(el, ctx) {
         }
         selectedProvider = providerOfModel(id);
         renderModelBtns();
-        // Choosing a model is meant to use it now: a running Claude Code
-        // process cannot change its model, so open a fresh tab with --model.
-        toast('Membuka tab Claude Code dengan ' + bareId(id) + '…');
-        create('claude');
+        // Auto-save and open a fresh tab: a running Claude Code process cannot
+        // change its model, so using the new model means a new tab.
+        useModel(id);
       } });
   }
   async function loadModels(force) {
@@ -669,7 +658,6 @@ export default function terminal(el, ctx) {
     clear(chip, h('span', { class: 'dot ok' }), info.user + ' @ VPS');
     chip.title = 'Shell: ' + info.shell + ' · upload ke ' + info.uploadDir;
     body = h('div', { class: 'termbody' + (vertical ? ' vertical' : '') }, tabs, box);
-    startBtn.style.display = info.claude ? '' : 'none';
     clear(card, topbar, body, keybar);
     let X;
     try { X = await loadXterm(); } catch (e) { clear(card, empty('Gagal memuat terminal', e.message)); return; }
