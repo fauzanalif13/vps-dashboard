@@ -51,6 +51,7 @@ export default function airouter(el, ctx) {
   // ---------- model picker ----------
   let providers = [], currentModel = '', usageDays = 7;
   let selectedProvider = 'auto', selectedModel = '';
+  let usageStatus = new Map(), providerStatus = new Map();
   const modelNow = h('span', { class: 'muted' }, 'Memuat…');
   const modelsNote = h('span', { class: 'muted', style: { fontSize: '13px' } });
   const provText = h('span', null, 'Provider: …');
@@ -65,6 +66,7 @@ export default function airouter(el, ctx) {
 
   const providerLabel = (id) => ({ auto: 'Otomatis', claude: 'Claude', deepseek: 'DeepSeek', gemini: 'Gemini',
     'codex-app-server': 'Codex', aihorde: 'AI Horde', 'cloudflare-playground': 'Cloudflare', 'duckduckgo-web': 'DuckDuckGo' }[id] || id);
+  const statusText = (st) => !st ? '' : st === 200 ? 'terakhir OK' : 'terakhir HTTP ' + st;
   if (!canAdmin) modelNow.textContent = 'Hanya admin';
 
   const tok = (n) => {
@@ -112,7 +114,8 @@ export default function airouter(el, ctx) {
   }
   function pickProvider() {
     choose({ title: 'Pilih provider', value: selectedProvider,
-      items: allProviders().map((p) => ({ value: p.id, label: p.id === 'auto' ? 'Otomatis (router memilih)' : providerLabel(p.id), hint: modelsOf(p.id).length + ' model' })),
+      items: allProviders().map((p) => ({ value: p.id, label: p.id === 'auto' ? 'Otomatis (router memilih)' : providerLabel(p.id),
+        hint: [modelsOf(p.id).length + ' model', statusText(providerStatus.get(p.id))].filter(Boolean).join(' · ') })),
       onPick: (id) => {
         selectedProvider = id;
         const ms = modelsOf(id);
@@ -123,7 +126,8 @@ export default function airouter(el, ctx) {
   function pickModel() {
     const ms = modelsOf(selectedProvider);
     choose({ title: 'Pilih model — ' + (selectedProvider === 'auto' ? 'Otomatis' : providerLabel(selectedProvider)), value: selectedModel,
-      items: ms.map((id) => ({ value: id, label: id === 'auto' ? 'auto — router memilih' : bareModel(id) })),
+      items: ms.map((id) => ({ value: id, label: id === 'auto' ? 'auto — router memilih' : bareModel(id),
+        hint: statusText(usageStatus.get(bareModel(id))) })),
       onPick: (id) => { selectedModel = id; renderModelBtns(); } });
   }
 
@@ -181,6 +185,8 @@ export default function airouter(el, ctx) {
       const u = await act('router.usage', { days: usageDays });
       usageHead.textContent = `${u.requests || 0} permintaan · masuk ${tok(u.in)} · keluar ${tok(u.out)} · cache ${tok(u.cacheRead)}`;
       const rows = u.rows || [];
+      usageStatus = new Map(rows.map((r) => [r.model, r.lastStatus]));
+      providerStatus = new Map((u.providers || []).map((r) => [r.provider, r.lastStatus]));
       if (!rows.length) {
         clear(usageBody, h('tr', null, h('td', { colspan: 8 }, empty('Belum ada pemakaian', 'Tidak ada request router pada rentang ini.'))));
         return;

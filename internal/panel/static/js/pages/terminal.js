@@ -68,6 +68,7 @@ export default function terminal(el, ctx) {
   let vertical = false, order = [];
   let routerModels = [], modelPickValue = '', pendingCmd = null;
   let modelCtx = {}, currentModel = '', selectedProvider = 'auto';
+  let usageStatus = new Map(), providerStatus = new Map();
   try { vertical = localStorage.getItem('vd.term.layout') === 'vertical'; } catch { /* private mode */ }
   try { order = JSON.parse(localStorage.getItem('vd.term.order') || '[]') || []; } catch { order = []; }
   try { modelPickValue = localStorage.getItem('vd.term.model') || ''; } catch { /* private mode */ }
@@ -143,6 +144,18 @@ export default function terminal(el, ctx) {
   const bareId = (id) => (id && id.includes('/')) ? id.slice(id.indexOf('/') + 1) : (id || '');
   const provLabel = (id) => ({ auto: 'Otomatis', claude: 'Claude', deepseek: 'DeepSeek', gemini: 'Gemini',
     'codex-app-server': 'Codex', aihorde: 'AI Horde', 'cloudflare-playground': 'Cloudflare', 'duckduckgo-web': 'DuckDuckGo' }[id] || id);
+  const statusText = (st) => !st ? '' : st === 200 ? 'terakhir OK' : 'terakhir HTTP ' + st;
+
+  // Last outcome per model/provider, so a quota-exhausted or deprecated model
+  // is visible in the picker before a tab is opened.
+  async function loadUsageStatus() {
+    try {
+      const u = await act('router.usage', { days: 1 });
+      usageStatus = new Map((u.rows || []).map((r) => [r.model, r.lastStatus]));
+      providerStatus = new Map((u.providers || []).map((r) => [r.provider, r.lastStatus]));
+      renderModelBtns();
+    } catch { /* optional */ }
+  }
 
   const allProviders = () => {
     const list = routerModels.slice();
@@ -168,14 +181,19 @@ export default function terminal(el, ctx) {
     try { localStorage.setItem('vd.term.model', modelPickValue); } catch { /* private mode */ }
   }
   function renderModelBtns() {
+    const pst = providerStatus.get(selectedProvider);
+    const mst = modelPickValue ? usageStatus.get(bareId(modelPickValue)) : 0;
     provText.textContent = 'Provider: ' + (selectedProvider === 'auto' ? 'Otomatis' : provLabel(selectedProvider));
     modelText.textContent = 'Model: ' + (modelPickValue ? (modelPickValue === 'auto' ? 'auto' : bareId(modelPickValue)) : 'default');
-    provBtn.title = 'Pilih provider — sekarang ' + (selectedProvider === 'auto' ? 'Otomatis' : provLabel(selectedProvider));
-    modelBtn.title = 'Pilih model untuk tab Claude Code berikutnya — sekarang ' + (modelPickValue ? bareId(modelPickValue) : 'default');
+    provBtn.title = 'Pilih provider — sekarang ' + (selectedProvider === 'auto' ? 'Otomatis' : provLabel(selectedProvider)) +
+      (pst && pst !== 200 ? ' · terakhir HTTP ' + pst : '');
+    modelBtn.title = 'Pilih model untuk tab Claude Code berikutnya — sekarang ' + (modelPickValue ? bareId(modelPickValue) : 'default') +
+      (mst && mst !== 200 ? ' · terakhir HTTP ' + mst : '');
   }
   function pickProvider() {
     choose({ title: 'Pilih provider', value: selectedProvider,
-      items: allProviders().map((p) => ({ value: p.id, label: p.id === 'auto' ? 'Otomatis (router memilih)' : provLabel(p.id), hint: modelsOf(p.id).length + ' model' })),
+      items: allProviders().map((p) => ({ value: p.id, label: p.id === 'auto' ? 'Otomatis (router memilih)' : provLabel(p.id),
+        hint: [modelsOf(p.id).length + ' model', statusText(providerStatus.get(p.id))].filter(Boolean).join(' · ') })),
       onPick: (id) => {
         selectedProvider = id;
         const ms = modelsOf(id);
@@ -189,7 +207,8 @@ export default function terminal(el, ctx) {
   function pickModel() {
     const ms = modelsOf(selectedProvider);
     choose({ title: 'Pilih model — ' + (selectedProvider === 'auto' ? 'Otomatis' : provLabel(selectedProvider)), value: modelPickValue,
-      items: [{ value: '', label: 'Default — ikut pengaturan global' }, ...ms.map((id) => ({ value: id, label: id === 'auto' ? 'auto — router memilih' : bareId(id) }))],
+      items: [{ value: '', label: 'Default — ikut pengaturan global' }, ...ms.map((id) => ({ value: id, label: id === 'auto' ? 'auto — router memilih' : bareId(id),
+        hint: statusText(usageStatus.get(bareId(id))) }))],
       onPick: (id) => {
         modelPickValue = id;
         saveModelChoice();
@@ -586,6 +605,7 @@ export default function terminal(el, ctx) {
     await refresh();
     if (stopped) return;
     loadModels();
+    loadUsageStatus();
     pickDefault();
     pollT = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 12000);
     pollModel();
