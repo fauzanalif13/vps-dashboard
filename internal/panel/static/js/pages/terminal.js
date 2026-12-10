@@ -94,13 +94,13 @@ export default function terminal(el, ctx) {
   const provText = h('span', null, 'Provider: …');
   const modelText = h('span', null, 'Model: default');
   const provBtn = h('button', { class: 'termkey', type: 'button', title: 'Pilih provider', onclick: () => pickProvider() }, provText);
-  const modelBtn = h('button', { class: 'termkey', type: 'button', title: 'Pilih model untuk tab Claude Code berikutnya', onclick: () => pickModel() }, modelText);
+  const modelBtn = h('button', { class: 'termkey', type: 'button', title: 'Pilih model — memilih model langsung membuka tab Claude Code baru', onclick: () => pickModel() }, modelText);
   const startBtn = btn('Mulai Claude', { kind: 'primary', icon: 'play', sm: true, onclick: () => startClaude() });
   startBtn.style.display = 'none';
 
   el.append(
     h('div', { class: 'head' }, h('h1', { class: 'display md' }, 'Termi', h('em', null, 'nal.')), h('div', { class: 'chips' }, chip)),
-    h('p', { class: 'sub' }, 'Shell asli di VPS, sama seperti lewat SSH. Sesi tetap berjalan walau halaman ditutup. Pilih Provider dan Model untuk tab Claude Code berikutnya; tab bisa ditarik, klik tengah menutup, ikon kisi memindahkan tab ke samping.'),
+    h('p', { class: 'sub' }, 'Shell asli di VPS, sama seperti lewat SSH. Sesi tetap berjalan walau halaman ditutup. Pilih Provider dan Model untuk langsung membuka tab Claude Code dengan model itu; tab bisa ditarik, klik tengah menutup, ikon kisi memindahkan tab ke samping.'),
     card, fileIn);
 
   // ---------- keys for phones (no Esc, Tab or arrows on the keyboard) ----------
@@ -225,9 +225,17 @@ export default function terminal(el, ctx) {
       onPick: (id) => {
         modelPickValue = id;
         saveModelChoice();
-        if (!id) selectedProvider = providerOfModel(currentModel);
+        if (!id) {
+          selectedProvider = providerOfModel(currentModel);
+          renderModelBtns();
+          return;
+        }
+        selectedProvider = providerOfModel(id);
         renderModelBtns();
-        if (id) toast('Tab Claude Code berikutnya: ' + bareId(id));
+        // Choosing a model is meant to use it now: a running Claude Code
+        // process cannot change its model, so open a fresh tab with --model.
+        toast('Membuka tab Claude Code dengan ' + bareId(id) + '…');
+        create('claude');
       } });
   }
   async function loadModels() {
@@ -263,31 +271,44 @@ export default function terminal(el, ctx) {
     return Math.round(s / 3600) + 'j lalu';
   };
 
+  // Badge follows the ACTIVE tab: a tab opened with a chosen model shows that
+  // model; a default tab shows what the router last picked for auto.
+  function renderModelBadge() {
+    const pinned = current ? sessionModel[current] : '';
+    if (pinned) {
+      modelBadge.textContent = 'tab ini: ' + (pinned === 'auto' ? 'auto' : bareId(pinned));
+      modelBadge.title = 'Model yang diminta untuk tab ini: ' + pinned +
+        '\nModel yang benar-benar dipakai terlihat di statusline Claude Code (baris bawah).';
+      return;
+    }
+    const r = lastCall;
+    if (!r || !r.found) {
+      modelBadge.textContent = 'router: –';
+      modelBadge.title = 'Belum ada catatan request dari router.';
+      return;
+    }
+    const name = r.model || r.requestedModel || '?';
+    modelBadge.textContent = 'router terakhir: ' + name + (r.combo === 'auto' ? ' (auto)' : '') +
+      (r.provider ? ' · ' + r.provider : '') + (r.ageMs != null ? ' · ' + agoText(r.ageMs) : '') +
+      (r.status && r.status !== 200 ? ' · HTTP ' + r.status : '');
+    const tok = r.tokens || {};
+    modelBadge.title = [
+      'Model: ' + (r.requestedModel || name) + (r.provider ? ' (' + r.provider + ')' : ''),
+      r.account ? 'Akun: ' + r.account : '',
+      'Status: ' + (r.status ?? '?') + ' · ' + (r.durationMs ?? '?') + ' ms',
+      'Token: masuk ' + (tok.in ?? '?') + ', keluar ' + (tok.out ?? '?') + ', cache ' + (tok.cacheRead ?? 0),
+      r.timestamp ? 'Waktu: ' + r.timestamp : '',
+    ].filter(Boolean).join('\n');
+  }
+
   async function pollModel() {
     if (document.visibilityState !== 'visible') return;
     try {
-      const r = await act('router.last');
-      if (!r || !r.found) {
-        modelBadge.textContent = 'router: –';
-        modelBadge.title = 'Belum ada catatan request dari router.';
-        return;
-      }
-      const name = r.model || r.requestedModel || '?';
-      modelBadge.textContent = (r.combo === 'auto' ? 'auto → ' : '') + name +
-        (r.provider ? ' · ' + r.provider : '') + (r.ageMs != null ? ' · ' + agoText(r.ageMs) : '') +
-        (r.status && r.status !== 200 ? ' · HTTP ' + r.status : '');
-      const tok = r.tokens || {};
-      modelBadge.title = [
-        'Model: ' + (r.requestedModel || name) + (r.provider ? ' (' + r.provider + ')' : ''),
-        r.account ? 'Akun: ' + r.account : '',
-        'Status: ' + (r.status ?? '?') + ' · ' + (r.durationMs ?? '?') + ' ms',
-        'Token: masuk ' + (tok.in ?? '?') + ', keluar ' + (tok.out ?? '?') + ', cache ' + (tok.cacheRead ?? 0),
-        r.timestamp ? 'Waktu: ' + r.timestamp : '',
-      ].filter(Boolean).join('\n');
+      lastCall = await act('router.last');
     } catch {
-      // Router down or no permission: keep the terminal usable, hide the badge.
-      modelBadge.textContent = '';
+      lastCall = null; // router down or no permission: keep the terminal usable
     }
+    renderModelBadge();
   }
 
   function send(data) {
@@ -407,7 +428,7 @@ export default function terminal(el, ctx) {
         h('span', { class: 'dot ' + (s.alive ? 'ok' : '') }), icon((s.kind === 'claude' || s.title.startsWith('Claude')) ? 'shield' : 'terminal', 15), h('span', { class: 'ellipsis' }, s.title)),
       h('button', { type: 'button', class: 'termtab-x', title: s.alive ? 'Hentikan & tutup sesi' : 'Tutup', 'aria-label': 'Tutup ' + s.title, onclick: () => kill(s) }, icon('close', 13)))),
     h('button', { type: 'button', class: 'termtab add', title: 'Shell baru', onclick: () => create('shell') }, icon('plus', 15), 'Shell'),
-    info && info.claude && h('button', { type: 'button', class: 'termtab add accent', title: 'Sesi Claude Code baru', onclick: () => create('claude') }, icon('plus', 15), 'Claude Code'));
+    info && info.claude && h('button', { type: 'button', class: 'termtab add accent', title: 'Sesi Claude Code baru' + (modelPickValue ? ' dengan ' + bareId(modelPickValue) : ''), onclick: () => create('claude') }, icon('plus', 15), 'Claude Code'));
   }
 
   async function create(kind) {
@@ -603,6 +624,7 @@ export default function terminal(el, ctx) {
     clear(chip, h('span', { class: 'dot ok' }), info.user + ' @ VPS');
     chip.title = 'Shell: ' + info.shell + ' · upload ke ' + info.uploadDir;
     body = h('div', { class: 'termbody' + (vertical ? ' vertical' : '') }, tabs, box);
+    startBtn.style.display = info.claude ? '' : 'none';
     clear(card, topbar, body, keybar);
     let X;
     try { X = await loadXterm(); } catch (e) { clear(card, empty('Gagal memuat terminal', e.message)); return; }
@@ -631,6 +653,7 @@ export default function terminal(el, ctx) {
     loadModels();
     loadUsageStatus();
     pickDefault();
+    renderModelBadge();
     pollT = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 12000);
     pollModel();
     modelT = setInterval(pollModel, 5000);

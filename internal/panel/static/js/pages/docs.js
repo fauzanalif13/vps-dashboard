@@ -44,13 +44,14 @@ const SECTIONS = [
   {
     key: 'model', title: 'Pilih model di Terminal', icon: 'layers',
     body: [
-      p('Di toolbar atas terminal ada dua tombol: ', h('b', null, 'Provider'), ' dan ', h('b', null, 'Model'), '. Pilihan berlaku untuk ', h('b', null, 'tab Claude Code berikutnya'), ' saja.'),
+      p('Di toolbar atas terminal ada dua tombol: ', h('b', null, 'Provider'), ' dan ', h('b', null, 'Model'), '. Memilih model langsung membuka tab Claude Code baru dengan model itu.'),
       ul(
         li('Klik Provider → pilih Claude, DeepSeek, Gemini, atau Otomatis. Hanya provider yang punya API key yang muncul.'),
         li('Klik Model → pilih model provider itu. Ada petunjuk “terakhir OK / HTTP …” dari request terakhir.'),
-        li('Klik Claude Code → tab dijalankan dengan model tersebut.'),
+        li('Memilih model langsung membuka tab baru (', code('claude --model'), '). Tombol ', h('b', null, 'Mulai Claude'), ' membuka tab dengan pilihan saat ini.'),
         li(h('b', null, 'Default'), ' mengikuti setelan global. ', h('b', null, 'Otomatis'), ' membiarkan router memilih/beralih sendiri.'),
-        li('Sesi yang sedang berjalan tidak berubah. Untuk berganti di tengah sesi, buka tab baru atau ketik ', code('/model'), ' di Claude Code.'),
+        li('Sesi yang sedang berjalan tidak berubah (proses Claude tidak bisa ganti model dari luar). Cara pasti: buka tab baru dengan tombol ', h('b', null, 'Mulai Claude'), '. Di dalam Claude Code, ', code('/model'), ' kadang juga bisa dipakai.'),
+        li('Badge di toolbar = model yang diminta tab aktif. Statusline di bawah = model yang benar-benar dipakai router.'),
       ),
       p('Kalau tombol Model kosong atau error, cek halaman AI Router: router harus aktif dan key di ', code('~/.claude/settings.json'), ' harus cocok.'),
     ],
