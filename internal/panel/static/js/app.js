@@ -7,6 +7,7 @@ import backups from './pages/backups.js';
 import activity from './pages/activity.js';
 import settings from './pages/settings.js';
 import terminal from './pages/terminal.js';
+import airouter from './pages/airouter.js';
 
 const root = document.getElementById('root');
 const state = { user: null, cleanup: null, collapsed: localStorage.getItem('vd.collapsed') === '1' };
@@ -18,6 +19,7 @@ const NAV = [
     ['files', 'File', 'folder', 'operator', files],
     ['db', 'Database', 'db', 'operator', databases],
     ['terminal', 'Terminal', 'terminal', 'admin', terminal],
+    ['airouter', 'AI Router', 'network', 'viewer', airouter],
   ]],
   ['Data', [
     ['backups', 'Backup', 'archive', 'operator', backups],
