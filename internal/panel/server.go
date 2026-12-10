@@ -61,6 +61,11 @@ type Server struct {
 	routerMu sync.Mutex
 	routerC  *routerCred
 	routerAt time.Time
+
+	modelsMu  sync.Mutex
+	modelsAt  time.Time
+	modelsKey string
+	modelsVal []byte
 }
 
 const cookieName = "vd_session"
@@ -141,8 +146,9 @@ func (s *Server) routes() http.Handler {
 	files := http.FileServerFS(sub)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 	mux.Handle("GET /assets/", http.StripPrefix("/assets/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "fonts/") {
-			w.Header().Set("Cache-Control", "public, max-age=604800, immutable")
+		if strings.HasPrefix(r.URL.Path, "fonts/") || strings.HasPrefix(r.URL.Path, "vendor/") {
+			// Vendored libraries change only when the dashboard is upgraded.
+			w.Header().Set("Cache-Control", "public, max-age=86400, immutable")
 		} else {
 			w.Header().Set("Cache-Control", "no-cache")
 		}

@@ -122,8 +122,14 @@ func routerBases() []string {
 	return []string{"http://omniroute:20128", "http://9router:20128"}
 }
 
+// routerHTTP keeps connections to the router alive between page loads; the
+// model catalog is the largest response the panel asks for.
+var routerHTTP = &http.Client{Timeout: 12 * time.Second, Transport: &http.Transport{
+	MaxIdleConns:    4,
+	IdleConnTimeout: 90 * time.Second,
+}}
+
 func routerGet(key, path string) ([]byte, error) {
-	cl := &http.Client{Timeout: 12 * time.Second}
 	var last error
 	for _, base := range routerBases() {
 		req, err := http.NewRequest(http.MethodGet, base+path, nil)
@@ -132,7 +138,7 @@ func routerGet(key, path string) ([]byte, error) {
 			continue
 		}
 		req.Header.Set("Authorization", "Bearer "+key)
-		resp, err := cl.Do(req)
+		resp, err := routerHTTP.Do(req)
 		if err != nil {
 			last = err
 			continue
@@ -253,16 +259,41 @@ func (s *Server) handleRouterModels(w http.ResponseWriter, r *http.Request) erro
 	if cred.Key == "" {
 		return errf(502, "API key Claude Code tidak ditemukan di settings.json")
 	}
-	models, err := fetchRouterModels(cred.Key)
-	if err != nil {
-		return errf(502, err.Error())
+
+	// The catalog is ~260 KB and can take a second to build; cache the filtered
+	// answer briefly so opening the page again is instant.
+	s.modelsMu.Lock()
+	if s.modelsVal != nil && s.modelsKey == cred.Key && time.Since(s.modelsAt) < time.Minute {
+		b := s.modelsVal
+		s.modelsMu.Unlock()
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		_, _ = w.Write(b)
+		return nil
 	}
+	s.modelsMu.Unlock()
+
+	type modelRes struct {
+		ms  []routerModel
+		err error
+	}
+	type healthRes struct {
+		hs  map[string]bool
+		err error
+	}
+	mc, hc := make(chan modelRes, 1), make(chan healthRes, 1)
+	go func() { ms, err := fetchRouterModels(cred.Key); mc <- modelRes{ms, err} }()
+	go func() { hs, err := fetchRouterHealth(cred.Key); hc <- healthRes{hs, err} }()
+	m, h := <-mc, <-hc
+	if m.err != nil {
+		return errf(502, m.err.Error())
+	}
+	models := m.ms
 	filtered := false
-	if health, herr := fetchRouterHealth(cred.Key); herr == nil && len(health) > 0 {
+	if h.err == nil && len(h.hs) > 0 {
 		kept := models[:0]
-		for _, m := range models {
-			if health[m.ID] {
-				kept = append(kept, m)
+		for _, x := range models {
+			if h.hs[x.ID] {
+				kept = append(kept, x)
 			}
 		}
 		models = kept
@@ -271,12 +302,23 @@ func (s *Server) handleRouterModels(w http.ResponseWriter, r *http.Request) erro
 	// Context lengths let the Terminal pass CLAUDE_CODE_MAX_CONTEXT_TOKENS for
 	// custom model ids; Claude Code then does not assume a 1m window.
 	contexts := map[string]int64{}
-	for _, m := range models {
-		if m.ContextLength > 0 {
-			contexts[m.ID] = m.ContextLength
+	for _, x := range models {
+		if x.ContextLength > 0 {
+			contexts[x.ID] = x.ContextLength
 		}
 	}
-	writeJSON(w, 200, map[string]any{"providers": groupRouterModels(models), "contexts": contexts,
-		"current": cred.Model, "count": len(models), "filtered": filtered})
+	resp := map[string]any{"providers": groupRouterModels(models), "contexts": contexts,
+		"current": cred.Model, "count": len(models), "filtered": filtered}
+	b, err := json.Marshal(resp)
+	if err != nil {
+		return err
+	}
+	s.modelsMu.Lock()
+	s.modelsVal = b
+	s.modelsAt = time.Now()
+	s.modelsKey = cred.Key
+	s.modelsMu.Unlock()
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_, _ = w.Write(b)
 	return nil
 }
