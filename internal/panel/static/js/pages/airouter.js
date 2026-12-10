@@ -80,9 +80,11 @@ export default function airouter(el, ctx) {
     return Math.round(s / 86400) + 'h lalu';
   };
 
+  const bareModel = (id) => (id && id.includes('/')) ? id.slice(id.indexOf('/') + 1) : (id || '');
   function providerOfModel(id) {
     if (id === 'auto') return 'auto';
-    const p = providers.find((x) => x.models.includes(id));
+    const bare = bareModel(id);
+    const p = providers.find((x) => x.models.some((m) => m === id || bareModel(m) === bare));
     if (p) return p.id;
     const pre = id.split('/')[0];
     return providers.some((x) => x.id === pre) ? pre : (providers[0] ? providers[0].id : 'auto');
@@ -106,7 +108,8 @@ export default function airouter(el, ctx) {
     clear(modelSel, models.map((id) => {
       const bare = id.includes('/') ? id.slice(id.indexOf('/') + 1) : id;
       const label = id === 'auto' ? 'auto — router memilih' : bare;
-      return h('option', { value: id, selected: id === (select || currentModel) }, label);
+      const want = select || currentModel;
+      return h('option', { value: id, selected: id === want || (!!want && bareModel(id) === bareModel(want)) }, label);
     }));
     if (!models.length) clear(modelSel, h('option', { value: '' }, '—'));
   }
