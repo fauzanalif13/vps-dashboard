@@ -20,8 +20,9 @@ import (
 // router key is fetched from the agent and never sent to the browser.
 
 type routerModel struct {
-	ID    string `json:"id"`
-	Owner string `json:"owned_by"`
+	ID            string `json:"id"`
+	Owner         string `json:"owned_by"`
+	ContextLength int64  `json:"context_length"`
 }
 
 type routerProvider struct {
@@ -222,6 +223,14 @@ func (s *Server) handleRouterModels(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return errf(502, err.Error())
 	}
-	writeJSON(w, 200, map[string]any{"providers": groupRouterModels(models), "current": cred.Model, "count": len(models)})
+	// Context lengths let the Terminal pass CLAUDE_CODE_MAX_CONTEXT_TOKENS for
+	// custom model ids; Claude Code then does not assume a 1m window.
+	contexts := map[string]int64{}
+	for _, m := range models {
+		if m.ContextLength > 0 {
+			contexts[m.ID] = m.ContextLength
+		}
+	}
+	writeJSON(w, 200, map[string]any{"providers": groupRouterModels(models), "contexts": contexts, "current": cred.Model, "count": len(models)})
 	return nil
 }
