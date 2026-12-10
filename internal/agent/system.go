@@ -346,6 +346,241 @@ func (a *Agent) disks() []diskUse {
 	return out
 }
 
+func readTrim(p string) string {
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}
+
+// cpuSpec is the host's processor as the OS sees it. On a VM the counts are
+// the vCPUs the hypervisor assigned.
+type cpuSpec struct {
+	Model      string  `json:"model"`
+	Vendor     string  `json:"vendor"`
+	Logical    int     `json:"logical"`
+	Physical   int     `json:"physical"`
+	CacheKB    uint64  `json:"cacheKB"`
+	MHz        float64 `json:"mhz"`
+	MaxMHz     float64 `json:"maxMHz"`
+	Hypervisor bool    `json:"hypervisor"`
+}
+
+func parseCacheKB(s string) uint64 {
+	f := strings.Fields(s)
+	if len(f) == 0 {
+		return 0
+	}
+	n, err := strconv.ParseUint(f[0], 10, 64)
+	if err != nil {
+		return 0
+	}
+	if len(f) > 1 && strings.EqualFold(f[1], "MB") {
+		n *= 1024
+	}
+	return n
+}
+
+func parseCPUInfo(b []byte) cpuSpec {
+	var sp cpuSpec
+	phys := map[string]bool{}
+	var seenCPU bool
+	var coreID, physID string
+	flush := func() {
+		if !seenCPU {
+			return
+		}
+		sp.Logical++
+		if coreID != "" && physID != "" {
+			phys[physID+":"+coreID] = true
+		}
+		seenCPU, coreID, physID = false, "", ""
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		k, v, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
+		if k == "processor" {
+			flush()
+			seenCPU = true
+			continue
+		}
+		switch k {
+		case "model name":
+			if sp.Model == "" {
+				sp.Model = v
+			}
+		case "vendor_id":
+			if sp.Vendor == "" {
+				sp.Vendor = v
+			}
+		case "cache size":
+			if sp.CacheKB == 0 {
+				sp.CacheKB = parseCacheKB(v)
+			}
+		case "cpu MHz":
+			if m, err := strconv.ParseFloat(v, 64); err == nil && m > sp.MHz {
+				sp.MHz = m
+			}
+		case "core id":
+			coreID = v
+		case "physical id":
+			physID = v
+		case "flags":
+			if strings.Contains(" "+v+" ", " hypervisor ") {
+				sp.Hypervisor = true
+			}
+		}
+	}
+	flush()
+	if len(phys) > 0 {
+		sp.Physical = len(phys)
+	} else {
+		sp.Physical = sp.Logical
+	}
+	return sp
+}
+
+func (a *Agent) cpuSpecs() cpuSpec {
+	sp := parseCPUInfo([]byte(readTrim(a.host("/proc/cpuinfo"))))
+	if sp.Logical == 0 {
+		sp.Logical = runtime.NumCPU()
+		sp.Physical = sp.Logical
+	}
+	for _, p := range []string{
+		"/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq",
+		"/sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq",
+	} {
+		if v, err := strconv.ParseFloat(readTrim(a.host(p)), 64); err == nil && v > 0 {
+			sp.MaxMHz = v / 1000 // kHz -> MHz
+			break
+		}
+	}
+	if sp.MaxMHz < sp.MHz {
+		sp.MaxMHz = sp.MHz
+	}
+	return sp
+}
+
+func (a *Agent) platformInfo() map[string]any {
+	read := func(n string) string { return readTrim(a.host("/sys/class/dmi/id/" + n)) }
+	vendor, product := read("sys_vendor"), read("product_name")
+	bios := strings.TrimSpace(read("bios_vendor") + " " + read("bios_version"))
+	if vendor == "" && product == "" && bios == "" {
+		return nil
+	}
+	return map[string]any{"vendor": vendor, "product": product, "bios": bios}
+}
+
+func (a *Agent) blockDevices() []map[string]any {
+	ents, err := os.ReadDir(a.host("/sys/block"))
+	if err != nil {
+		return nil
+	}
+	out := make([]map[string]any, 0, len(ents))
+	for _, e := range ents {
+		name := e.Name()
+		if strings.HasPrefix(name, "loop") || strings.HasPrefix(name, "ram") || strings.HasPrefix(name, "sr") || strings.HasPrefix(name, "fd") || strings.HasPrefix(name, "md") {
+			continue
+		}
+		base := a.host("/sys/block/" + name)
+		var size uint64
+		if v, err := strconv.ParseUint(readTrim(base+"/size"), 10, 64); err == nil {
+			size = v * 512
+		}
+		model := readTrim(base + "/device/model")
+		if model == "" {
+			model = readTrim(base + "/device/name")
+		}
+		if model == "" && strings.HasPrefix(name, "dm-") {
+			model = "LVM"
+		}
+		out = append(out, map[string]any{
+			"name": name, "size": size, "model": model,
+			"rotational": readTrim(base+"/queue/rotational") == "1",
+			"virtual":    strings.HasPrefix(name, "dm-"),
+		})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i]["name"].(string) < out[j]["name"].(string) })
+	return out
+}
+
+func (a *Agent) netSpecs() []map[string]any {
+	p := a.host("/proc/net/dev")
+	if a.opt.HostPrefix == "" {
+		p = "/proc/net/dev"
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return nil
+	}
+	totals := map[string][2]uint64{}
+	for _, line := range strings.Split(string(b), "\n")[2:] {
+		name, rest, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		f := strings.Fields(rest)
+		if len(f) < 9 {
+			continue
+		}
+		rx, _ := strconv.ParseUint(f[0], 10, 64)
+		tx, _ := strconv.ParseUint(f[8], 10, 64)
+		totals[strings.TrimSpace(name)] = [2]uint64{rx, tx}
+	}
+	ents, err := os.ReadDir(a.host("/sys/class/net"))
+	if err != nil {
+		return nil
+	}
+	out := make([]map[string]any, 0, len(ents))
+	for _, e := range ents {
+		name := e.Name()
+		if name == "lo" || strings.HasPrefix(name, "veth") || strings.HasPrefix(name, "br-") || strings.HasPrefix(name, "docker") {
+			continue
+		}
+		base := a.host("/sys/class/net/" + name)
+		speed, _ := strconv.ParseInt(readTrim(base+"/speed"), 10, 64)
+		mtu, _ := strconv.Atoi(readTrim(base + "/mtu"))
+		state := readTrim(base + "/operstate")
+		t := totals[name]
+		out = append(out, map[string]any{"name": name, "speed": speed, "mtu": mtu, "state": state, "rx": t[0], "tx": t[1]})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i]["name"].(string) < out[j]["name"].(string) })
+	return out
+}
+
+// procInfo counts processes and threads and reports kernel work queues.
+func (a *Agent) procInfo() map[string]any {
+	out := map[string]any{}
+	if f := strings.Fields(readTrim(a.host("/proc/loadavg"))); len(f) >= 4 {
+		if r, t, ok := strings.Cut(f[3], "/"); ok {
+			out["running"], _ = strconv.Atoi(r)
+			out["threads"], _ = strconv.Atoi(t)
+		}
+	}
+	if b, err := os.ReadFile(a.host("/proc/stat")); err == nil {
+		for _, line := range strings.Split(string(b), "\n") {
+			k, v, ok := strings.Cut(line, " ")
+			if !ok {
+				continue
+			}
+			n, _ := strconv.ParseUint(strings.TrimSpace(v), 10, 64)
+			switch k {
+			case "procs_blocked":
+				out["blocked"] = n
+			case "processes":
+				out["forks"] = n
+			case "ctxt":
+				out["contextSwitches"] = n
+			}
+		}
+	}
+	return out
+}
+
 func (a *Agent) hostInfo() map[string]any {
 	hn, _ := os.ReadFile(a.host("/etc/hostname"))
 	osName := ""
@@ -362,7 +597,10 @@ func (a *Agent) hostInfo() map[string]any {
 	return map[string]any{
 		"hostname": strings.TrimSpace(string(hn)), "os": osName, "kernel": strings.TrimSpace(string(kern)),
 		"uptime": int64(upSec), "cpus": runtime.NumCPU(), "time": time.Now().Format(time.RFC3339),
-		"zone": time.Now().Format("MST"),
+		"zone": time.Now().Format("MST"), "location": time.Now().Location().String(),
+		"arch": runtime.GOARCH, "bootedAt": time.Now().Unix() - int64(upSec),
+		"cpuSpec": a.cpuSpecs(), "platform": a.platformInfo(),
+		"blockDevices": a.blockDevices(), "nets": a.netSpecs(),
 	}
 }
 
@@ -379,12 +617,38 @@ func (a *Agent) registerSystem() {
 			load := readLoad()
 			ctrs, derr := a.listContainers(c.Ctx)
 			states := map[string]int{}
+			var running []string
 			var problems []map[string]string
 			for _, x := range ctrs {
 				states[x.State]++
+				if x.State == "running" {
+					running = append(running, x.ID)
+				}
 				if x.State != "running" || strings.Contains(x.Status, "unhealthy") || strings.Contains(x.Status, "Restarting") {
 					problems = append(problems, map[string]string{"name": ctrName(x), "state": x.State, "status": x.Status})
 				}
+			}
+			// Resource use comes from the stats the Docker page keeps warm;
+			// if it has gone stale, refresh it for the next poll.
+			stats.mu.Lock()
+			stale := time.Since(stats.last) > 8*time.Second
+			top := make([]map[string]any, 0, len(running))
+			for _, x := range ctrs {
+				if s, ok := stats.m[x.ID]; ok && x.State == "running" {
+					item := map[string]any{"name": ctrName(x), "cpu": s.CPU, "mem": s.Mem}
+					if s.MemLimit > 0 && s.MemLimit < mem.Total {
+						item["memLimit"] = s.MemLimit
+					}
+					top = append(top, item)
+				}
+			}
+			stats.mu.Unlock()
+			if stale && len(running) > 0 {
+				go a.refreshStats(running)
+			}
+			sort.Slice(top, func(i, j int) bool { return top[i]["mem"].(uint64) > top[j]["mem"].(uint64) })
+			if len(top) > 5 {
+				top = top[:5]
 			}
 			dockerErr := ""
 			if derr != nil {
@@ -393,9 +657,16 @@ func (a *Agent) registerSystem() {
 			return map[string]any{
 				"host": a.hostInfo(), "serverName": a.cfg.get().ServerName,
 				"cpu": now.CPU, "load": load, "rx": now.Rx, "tx": now.Tx,
-				"mem":        map[string]uint64{"total": mem.Total, "used": mem.Total - mem.Avail, "avail": mem.Avail, "swapTotal": mem.SwapTotal, "swapUsed": mem.SwapTotal - mem.SwapFree, "cache": mem.Cached + mem.Buffers},
+				"cpuBreakdown": map[string]float64{"user": now.User, "sys": now.Sys, "iowait": now.Iowait, "steal": now.Steal, "idle": 100 - now.CPU},
+				"diskIO":       map[string]float64{"read": now.DiskR, "write": now.DiskW},
+				"procs":        a.procInfo(),
+				"mem": map[string]uint64{
+					"total": mem.Total, "used": mem.Total - mem.Avail, "free": mem.Free, "avail": mem.Avail,
+					"buffers": mem.Buffers, "cache": mem.Cached + mem.Buffers + mem.SReclaimable, "dirty": mem.Dirty,
+					"swapTotal": mem.SwapTotal, "swapUsed": mem.SwapTotal - mem.SwapFree,
+				},
 				"disks":      a.disks(),
-				"containers": map[string]any{"total": len(ctrs), "states": states, "problems": problems, "error": dockerErr},
+				"containers": map[string]any{"total": len(ctrs), "states": states, "problems": problems, "top": top, "error": dockerErr},
 				"backup":     a.backups.lastSummary(),
 			}, nil
 		}},
