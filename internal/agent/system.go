@@ -509,7 +509,9 @@ func (a *Agent) blockDevices() []map[string]any {
 }
 
 func (a *Agent) netSpecs() []map[string]any {
-	p := a.host("/proc/net/dev")
+	// /proc/net is per network namespace, so read PID 1's view of the host
+	// rather than the agent's own (the agent has no network).
+	p := a.host("/proc/1/net/dev")
 	if a.opt.HostPrefix == "" {
 		p = "/proc/net/dev"
 	}
