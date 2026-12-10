@@ -1,6 +1,9 @@
 package agent
 
 import (
+	"context"
+	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"testing"
@@ -129,5 +132,41 @@ func TestBigFiles(t *testing.T) {
 	}
 	if len(got) != 1 || got[0].Size != 21<<20 || filepath.Base(got[0].Path) != "disk.iso" {
 		t.Fatalf("bigFiles = %+v", got)
+	}
+}
+
+// TestCleanScanIntegration exercises the real scan against the host. It is
+// skipped by default; run it with the host mounted:
+//
+//	docker run --rm -v "$PWD":/src -w /src -v /:/host:ro \
+//	  -v /var/run/docker.sock:/var/run/docker.sock \
+//	  -e VD_TEST_HOST_SCAN=1 golang:1.25-alpine \
+//	  sh -c 'go test ./internal/agent/ -run TestCleanScanIntegration -v'
+func TestCleanScanIntegration(t *testing.T) {
+	if os.Getenv("VD_TEST_HOST_SCAN") == "" {
+		t.Skip("set VD_TEST_HOST_SCAN=1 with the host mounted at /host")
+	}
+	prefix := os.Getenv("VD_HOST_PREFIX")
+	if prefix == "" {
+		prefix = "/host"
+	}
+	cfg, err := loadConfig(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &Agent{opt: Options{HostPrefix: prefix}, cfg: cfg,
+		docker: newDocker("/var/run/docker.sock"), log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	res, err := a.cleanScan(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, _ := res["items"].([]cleanItem)
+	if len(items) == 0 {
+		t.Fatal("no items returned")
+	}
+	largest, _ := res["largest"].([]bigFile)
+	t.Logf("items=%d totalFree=%v largest=%d dockerErr=%q", len(items), res["totalFree"], len(largest), res["dockerError"])
+	for _, it := range items {
+		t.Logf("  %-18s %-8s size=%-12d count=%d", it.ID, it.Category, it.Size, it.Count)
 	}
 }
