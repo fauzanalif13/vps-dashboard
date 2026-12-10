@@ -93,7 +93,7 @@ function containers(el, ctx) {
   return poll(load, 8000);
 }
 
-function openDrawer(c, tab, ctx) {
+export function openDrawer(c, tab, ctx) {
   let stopLogs = null;
   let untrack = () => {};
   const close = () => { untrack(); stopLogs && stopLogs(); back.remove(); drawer.remove(); document.removeEventListener('keydown', esc); };
