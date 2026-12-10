@@ -227,6 +227,7 @@ func (a *Agent) registerDocker() {
 					if s, ok := stats.m[x.ID]; ok {
 						item["cpu"], item["mem"] = s.CPU, s.Mem
 						if lim, ok := stats.limits[x.ID]; ok {
+							item["limits"] = true
 							if lim.Mem > 0 {
 								item["memLimit"] = lim.Mem
 							}

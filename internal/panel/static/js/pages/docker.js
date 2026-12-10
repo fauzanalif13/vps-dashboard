@@ -71,8 +71,14 @@ function containers(el, ctx) {
           c.self && h('span', { class: 'badge accent', style: { marginLeft: '8px' } }, 'dashboard')),
         h('td', { class: 'mono muted hide-sm ellipsis', style: { maxWidth: '200px' }, title: c.image }, c.image),
         h('td', { class: 'nowrap' }, c.status),
-        h('td', { class: 'num' }, isUp && c.cpu != null ? pct(c.cpu) : '–'),
-        h('td', { class: 'num' }, isUp && c.mem != null ? bytes(c.mem) : '–'),
+        h('td', { class: 'num' }, isUp && c.cpu != null
+          ? [pct(c.cpu), c.cpuLimit ? h('div', { class: 'tilesub', title: 'Batas CPU dari konfigurasi container' }, 'maks ' + c.cpuLimit + ' CPU') : null]
+          : '–'),
+        h('td', { class: 'num' }, isUp && c.mem != null
+          ? [bytes(c.mem), c.limits
+            ? h('div', { class: 'tilesub', title: 'Batas memori dari konfigurasi container' }, c.memLimit ? 'dari ' + bytes(c.memLimit) : 'tanpa batas')
+            : null]
+          : '–'),
         h('td', { class: 'mono muted hide-sm nowrap', style: { fontSize: '12px' }, title: c.ports.join('\n') },
           [...new Set(c.ports.filter((p) => p.includes('→')).map((p) => { const [pub] = p.split('→'); const ip = pub.slice(0, pub.lastIndexOf(':')); return (ip === '127.0.0.1' ? 'lokal:' : ':') + pub.split(':').pop(); }))].join(' ') || (c.ports.length ? c.ports.length + ' internal' : '')),
         h('td', { class: 'act' },

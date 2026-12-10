@@ -26,10 +26,10 @@ type Sample struct {
 	Steal  float64 `json:"steal"`  // taken by the hypervisor
 	Mem    float64 `json:"mem"`    // percent used
 	Load   float64 `json:"load"`
-	Rx     float64 `json:"rx"`     // network in, bytes per second
-	Tx     float64 `json:"tx"`     // network out, bytes per second
-	DiskR  float64 `json:"diskR"`  // disk read, bytes per second
-	DiskW  float64 `json:"diskW"`  // disk write, bytes per second
+	Rx     float64 `json:"rx"`    // network in, bytes per second
+	Tx     float64 `json:"tx"`    // network out, bytes per second
+	DiskR  float64 `json:"diskR"` // disk read, bytes per second
+	DiskW  float64 `json:"diskW"` // disk write, bytes per second
 }
 
 // Metrics reads /proc every 5 s and keeps one averaged sample per minute for

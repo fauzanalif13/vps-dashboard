@@ -132,6 +132,24 @@ button.chip:disabled { cursor: not-allowed; }
 .spark .grid-line { stroke: var(--line-soft); stroke-width: 1; }
 .legend { display: flex; gap: 16px; font-size: 12.5px; color: var(--muted); }
 .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.chartlink { cursor: zoom-in; border-radius: var(--r-mid); outline-offset: 4px; }
+.chartlink:focus-visible { outline: 2px solid var(--accent); }
+.chart { width: 100%; height: auto; display: block; }
+.chart .grid-line { stroke: var(--line-soft); stroke-width: 1; }
+.chart-lab { font: 500 11px var(--mono); fill: var(--faint); }
+.chartwrap { position: relative; }
+.charttip { position: absolute; top: 6px; z-index: 2; width: 172px; background: var(--card2); border: 1.5px solid var(--line); border-radius: 14px; padding: 9px 11px; font-size: 12px; box-shadow: 0 10px 28px rgba(0, 0, 0, .22); pointer-events: none; }
+.charttip b { display: block; font-size: 11.5px; margin-bottom: 1px; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.chart-cursor { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.chart-dot { stroke: var(--card); stroke-width: 1.5; }
+.tilesub { font-size: 11.5px; font-weight: 500; opacity: .72; margin-top: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.specs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; margin: 0; }
+.spec { min-width: 0; }
+.spec dt { font: 700 10.5px var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
+.spec dd { margin: 3px 0 0; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.breakdown { display: flex; height: 12px; border-radius: 999px; overflow: hidden; background: var(--line); margin-top: 4px; }
+.breakdown i { display: block; height: 100%; }
 
 /* Controls */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 42px; padding: 0 20px; border-radius: var(--r-ctl); border: 1.5px solid var(--line); background: transparent; font-weight: 700; white-space: nowrap; text-decoration: none; color: var(--ink); }
