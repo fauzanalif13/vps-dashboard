@@ -647,21 +647,26 @@ export default function terminal(el, ctx) {
   // ---------- start ----------
   async function start() {
     clear(card, loading());
-    try {
-      info = await api('/api/term/info');
-    } catch (e) {
+    // Service info and the xterm module are independent: fetch both at once so
+    // the first paint isn't two serial round-trips. index.html preloads xterm,
+    // so after the first visit this resolves straight from cache.
+    const [infoRes, xtermRes] = await Promise.all([
+      api('/api/term/info').then((v) => ({ v }), (e) => ({ e })),
+      loadXterm().then((v) => ({ v }), (e) => ({ e })),
+    ]);
+    if (stopped) return;
+    if (infoRes.e) {
       clear(chip, h('span', { class: 'dot bad' }), 'Tidak aktif');
-      clear(card, h('div', { style: { padding: '24px' } }, empty('Layanan terminal belum berjalan', e.message)));
+      clear(card, h('div', { style: { padding: '24px' } }, empty('Layanan terminal belum berjalan', infoRes.e.message)));
       return;
     }
-    if (stopped) return;
+    if (xtermRes.e) { clear(card, empty('Gagal memuat terminal', xtermRes.e.message)); return; }
+    info = infoRes.v;
+    const X = xtermRes.v;
     clear(chip, h('span', { class: 'dot ok' }), info.user + ' @ VPS');
     chip.title = 'Shell: ' + info.shell + ' · upload ke ' + info.uploadDir;
     body = h('div', { class: 'termbody' + (vertical ? ' vertical' : '') }, tabs, box);
     clear(card, topbar, body, keybar);
-    let X;
-    try { X = await loadXterm(); } catch (e) { clear(card, empty('Gagal memuat terminal', e.message)); return; }
-    if (stopped) return;
     term = new X.Terminal({
       cursorBlink: true, fontSize: window.matchMedia('(max-width: 600px)').matches ? 12 : 14, scrollback: 10000,
       fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, "Cascadia Mono", "DejaVu Sans Mono", "Liberation Mono", "DM Mono", monospace',
