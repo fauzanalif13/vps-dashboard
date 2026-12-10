@@ -32,6 +32,26 @@ func TestGroupRouterModels(t *testing.T) {
 	}
 }
 
+func TestFetchRouterHealth(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/models/health" {
+			http.NotFound(w, r)
+			return
+		}
+		io.WriteString(w, `{"data":[{"id":"claude/claude-sonnet","state":"ok"},{"id":"deepseek/deepseek-flash","state":"ok"}]}`)
+	}))
+	defer srv.Close()
+	t.Setenv("VD_ROUTER_URLS", srv.URL)
+
+	h, err := fetchRouterHealth("k")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !h["claude/claude-sonnet"] || !h["deepseek/deepseek-flash"] || len(h) != 2 {
+		t.Fatalf("health = %v", h)
+	}
+}
+
 func TestFetchRouterModels(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer test-key" {
