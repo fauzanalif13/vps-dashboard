@@ -275,6 +275,9 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 /* ---------- Terminal ---------- */
 .termcard { display: flex; flex-direction: column; }
 .termcard .termhead { padding: 12px 14px; gap: 8px; }
+.termtop { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1.5px solid var(--line-soft); }
+.termtop .termmodel { max-width: 340px; }
+.termkeys.hide { display: none; }
 .termbody { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .termbody > .termtabs { padding: 12px 14px 8px; }
 .termtabs { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; min-width: 0; }
@@ -330,6 +333,8 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .termcard.termfull .termbox { height: auto; flex: 1; min-height: 0; }
 @media (max-width: 600px) {
   .termbox { height: max(300px, calc(100dvh - 300px)); padding: 6px 2px 4px 6px; }
+  .termtop { padding: 8px 6px; gap: 6px; }
+  .termtop .termmodel { max-width: 140px; }
   .termbody > .termtabs { padding: 8px 6px 6px; }
   .termbody.vertical > .termtabs { width: 144px; padding: 8px; }
   .termstatus { display: none; }
