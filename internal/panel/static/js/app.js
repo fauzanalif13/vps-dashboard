@@ -8,6 +8,7 @@ import activity from './pages/activity.js';
 import settings from './pages/settings.js';
 import terminal from './pages/terminal.js';
 import airouter from './pages/airouter.js';
+import clean from './pages/clean.js';
 
 const root = document.getElementById('root');
 const state = { user: null, cleanup: null, collapsed: localStorage.getItem('vd.collapsed') === '1' };
@@ -17,6 +18,7 @@ const NAV = [
     ['overview', 'Ringkasan', 'grid', 'viewer', overview],
     ['docker', 'Docker', 'box', 'viewer', docker],
     ['files', 'File', 'folder', 'operator', files],
+    ['clean', 'Cleaning', 'broom', 'operator', clean],
     ['db', 'Database', 'db', 'operator', databases],
     ['terminal', 'Terminal', 'terminal', 'admin', terminal],
     ['airouter', 'AI Router', 'network', 'viewer', airouter],

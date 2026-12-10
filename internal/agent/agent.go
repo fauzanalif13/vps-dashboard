@@ -147,6 +147,7 @@ func Run(opt Options) error {
 	a.registerDB()
 	a.registerBackups()
 	a.registerSettings()
+	a.registerClean()
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()

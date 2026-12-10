@@ -398,7 +398,7 @@ func (s *Server) create(q createReq, actor string) (*session, error) {
 // pump copies terminal output to the ring buffer and attached pages, then
 // records the exit.
 func (s *session) pump() {
-	b := make([]byte, 32<<10)
+	b := make([]byte, 64<<10)
 	for {
 		n, err := s.pty.Read(b)
 		if n > 0 {
@@ -442,8 +442,11 @@ func (s *session) output(p []byte) {
 		}
 		s.buf = append([]byte(nil), s.buf[cut:]...)
 	}
+	// One frame, shared by every attached page: the bytes are read-only after
+	// this point, so this saves a copy and an allocation per client per read.
+	frame := append([]byte{opBinary}, p...)
 	for c := range s.clients {
-		if !c.send(append([]byte{opBinary}, p...)) {
+		if !c.send(frame) {
 			delete(s.clients, c)
 		}
 	}
