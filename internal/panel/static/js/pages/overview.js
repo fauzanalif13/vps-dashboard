@@ -334,7 +334,7 @@ export default function overview(el, ctx) {
               c.states.restarting ? ` · ${c.states.restarting} restart` : ''),
             c.problems?.length
               ? h('ul', { class: 'list' }, c.problems.slice(0, 5).map((p) => h('li', null, h('span', { class: 'dot ' + (p.state === 'running' ? 'warn' : 'bad') }), h('b', { class: 'grow ellipsis' }, p.name), h('span', { class: 'muted ellipsis', style: { maxWidth: '50%' } }, p.status))))
-              : h('p', { class: 'muted', style: { margin: 0 } }, h('span', { class: 'dot ok' }), ' Semua container sehat.'))),
+              : h('p', { class: 'muted', style: { margin: 0 } }, h('span', { class: 'dot ok' }), ' Tidak ada container bermasalah.'))),
       h('div', { class: 'card' },
         h('div', { class: 'cardhead' }, h('h2', { class: 'grow' }, '24 jam'),
           h('div', { class: 'legend' },

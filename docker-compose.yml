@@ -185,3 +185,10 @@ volumes:
   run:
   ts-state:
   term-off:
+
+networks:
+  # Created by ~/ai-router/docker-compose.yml. The panel joins it read-only in
+  # spirit: it only calls the router's API.
+  ai-router:
+    external: true
+    name: ${VD_ROUTER_NETWORK:-ai-router_default}

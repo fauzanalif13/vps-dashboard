@@ -316,3 +316,26 @@ func TestRealBlockDevice(t *testing.T) {
 		}
 	}
 }
+
+func TestContainerProblem(t *testing.T) {
+	cases := []struct {
+		state, status string
+		want          bool
+	}{
+		{"running", "Up 2 hours", false},
+		{"exited", "Exited (0) 5 hours ago", false}, // a deliberate switch, e.g. AI router
+		{"exited", "Exited (137) 2 minutes ago", true},
+		{"exited", "Exited (1) 1 minute ago", true},
+		{"restarting", "Restarting (1) 3 seconds ago", true},
+		{"dead", "Dead", true},
+		{"paused", "Up 2 hours (Paused)", false},
+		{"running", "Up 2 hours (unhealthy)", true},
+		{"created", "Created", false},
+	}
+	for _, c := range cases {
+		x := apiContainer{State: c.state, Status: c.status}
+		if got := containerProblem(x); got != c.want {
+			t.Errorf("containerProblem(%q, %q) = %v, want %v", c.state, c.status, got, c.want)
+		}
+	}
+}
