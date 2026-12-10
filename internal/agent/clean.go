@@ -46,9 +46,29 @@ type bigFile struct {
 	Size int64  `json:"size"`
 }
 
-// walkUsage sums regular-file sizes under p, skipping symlinks, and stops at a
-// deadline or an entry cap so a huge tree can never stall the request.
-func walkUsage(p string, deadline time.Time, maxEntries int) (size int64, count int, truncated bool) {
+// keepFn selects which files count or get removed.
+type keepFn func(name string, info fs.FileInfo) bool
+
+func regular(_ string, info fs.FileInfo) bool { return info.Mode().IsRegular() }
+
+func olderThan(cutoff time.Time) keepFn {
+	return func(_ string, info fs.FileInfo) bool {
+		return info.Mode().IsRegular() && info.ModTime().Before(cutoff)
+	}
+}
+
+var rotatedLogRe = regexp.MustCompile(`(\.\d+(\.gz)?|\.gz)$`)
+
+func rotatedOlderThan(cutoff time.Time) keepFn {
+	return func(name string, info fs.FileInfo) bool {
+		return info.Mode().IsRegular() && rotatedLogRe.MatchString(name) && info.ModTime().Before(cutoff)
+	}
+}
+
+// walkSum sums matching regular-file sizes under p, skipping symlinks, and
+// stops at a deadline or an entry cap so a huge tree can never stall the
+// request.
+func walkSum(p string, deadline time.Time, maxEntries int, keep keepFn) (size int64, count int, truncated bool) {
 	filepath.WalkDir(p, func(_ string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
@@ -61,7 +81,7 @@ func walkUsage(p string, deadline time.Time, maxEntries int) (size int64, count 
 			return nil
 		}
 		info, err := d.Info()
-		if err != nil || !info.Mode().IsRegular() {
+		if err != nil || !keep(d.Name(), info) {
 			return nil
 		}
 		size += info.Size()
@@ -108,10 +128,9 @@ func (a *Agent) homePaths(suffix string) []string {
 	return out
 }
 
-// usage measures host-absolute paths with a per-directory time budget.
-func (a *Agent) usage(paths []string, maxEntries int) (size int64, count int, truncated bool) {
+func (a *Agent) sumPaths(paths []string, keep keepFn) (size int64, count int, truncated bool) {
 	for _, p := range paths {
-		s, c, t := walkUsage(a.host(p), time.Now().Add(cleanPerDirBudget), maxEntries)
+		s, c, t := walkSum(a.host(p), time.Now().Add(cleanPerDirBudget), cleanMaxEntries, keep)
 		size += s
 		count += c
 		truncated = truncated || t
@@ -120,17 +139,30 @@ func (a *Agent) usage(paths []string, maxEntries int) (size int64, count int, tr
 }
 
 func (a *Agent) item(id, label, category string, paths []string, deletable, dangerous bool, desc string) cleanItem {
-	sz, n, tr := a.usage(paths, cleanMaxEntries)
+	sz, n, tr := a.sumPaths(paths, regular)
 	return cleanItem{ID: id, Label: label, Category: category, Paths: paths,
 		Size: sz, Count: n, Deletable: deletable, Dangerous: dangerous, Desc: desc, Truncated: tr}
 }
 
-// dockerDiskUsage reads `docker system df` sizes in one call.
+// ageItem measures only what an age-limited prune would actually remove.
+func (a *Agent) ageItem(id, label, category string, paths []string, age time.Duration, desc string) cleanItem {
+	sz, n, tr := a.sumPaths(paths, olderThan(time.Now().Add(-age)))
+	return cleanItem{ID: id, Label: label, Category: category, Paths: paths,
+		Size: sz, Count: n, Deletable: true, Desc: desc, Truncated: tr}
+}
+
+func (a *Agent) rotatedItem(id, label, dir string, age time.Duration, desc string) cleanItem {
+	sz, n, tr := a.sumPaths([]string{dir}, rotatedOlderThan(time.Now().Add(-age)))
+	return cleanItem{ID: id, Label: label, Category: "files", Paths: []string{dir},
+		Size: sz, Count: n, Deletable: true, Desc: desc, Truncated: tr}
+}
+
+// dockerUsageItems reads `docker system df` sizes in one engine call.
 type dockerDF struct {
 	Images []struct {
-		ID         string `json:"Id"`
-		Size       int64  `json:"Size"`
-		Containers int    `json:"Containers"`
+		ID       string   `json:"Id"`
+		RepoTags []string `json:"RepoTags"`
+		Size     int64    `json:"Size"`
 	} `json:"Images"`
 	Containers []struct {
 		ID     string `json:"Id"`
@@ -151,6 +183,13 @@ type dockerDF struct {
 	} `json:"BuildCache"`
 }
 
+func isDangling(tags []string) bool {
+	if len(tags) == 0 {
+		return true
+	}
+	return len(tags) == 1 && (tags[0] == "<none>:<none>" || tags[0] == "")
+}
+
 func (a *Agent) dockerUsageItems(ctx context.Context) ([]cleanItem, error) {
 	var df dockerDF
 	if err := a.docker.get(ctx, "/system/df", nil, &df); err != nil {
@@ -158,7 +197,7 @@ func (a *Agent) dockerUsageItems(ctx context.Context) ([]cleanItem, error) {
 	}
 	var imgSize, imgCount int64
 	for _, im := range df.Images {
-		if im.Containers == 0 {
+		if isDangling(im.RepoTags) {
 			imgSize += im.Size
 			imgCount++
 		}
@@ -185,8 +224,8 @@ func (a *Agent) dockerUsageItems(ctx context.Context) ([]cleanItem, error) {
 		}
 	}
 	return []cleanItem{
-		{ID: "docker-images", Label: "Image Docker tak terpakai", Category: "docker", Size: imgSize, Count: int(imgCount),
-			Deletable: true, Desc: "Image tanpa container yang memakainya. Image bisa ditarik/dibangun lagi bila perlu."},
+		{ID: "docker-images", Label: "Image Docker menggantung", Category: "docker", Size: imgSize, Count: int(imgCount),
+			Deletable: true, Desc: "Image tanpa tag (dangling) yang tidak dipakai container mana pun. Image bisa ditarik/dibangun lagi bila perlu."},
 		{ID: "docker-build", Label: "Cache build Docker", Category: "docker", Size: buildSize, Count: int(buildCount),
 			Deletable: true, Desc: "Cache BuildKit. Build berikutnya jadi lebih lambat, tetapi hasilnya sama."},
 		{ID: "docker-containers", Label: "Container yang berhenti", Category: "docker", Size: ctrSize, Count: int(ctrCount),
@@ -236,16 +275,13 @@ func (a *Agent) cleanScan(ctx context.Context) (map[string]any, error) {
 			"Berkas di Trash yang belum dikosongkan."),
 	)
 
-	// Temporary files older than 7 days and old uploads older than 30 days are
-	// deleted by age, so the size shown is the eligible part only.
+	// Age-limited cleanups: the size below is exactly what the prune removes.
 	items = append(items,
-		a.item("tmp", "Berkas sementara /tmp & /var/tmp", "files", []string{"/tmp", "/var/tmp"}, true, false,
+		a.ageItem("tmp", "Berkas sementara /tmp & /var/tmp", "files", []string{"/tmp", "/var/tmp"}, 7*24*time.Hour,
 			"Hanya berkas biasa yang lebih tua dari 7 hari yang dihapus."),
-		a.item("uploads", "Unggahan lama (vpsdash)", "files", uploadPaths, true, false,
+		a.ageItem("uploads", "Unggahan lama (vpsdash)", "files", uploadPaths, 30*24*time.Hour,
 			"Gambar yang diunggah lewat Terminal, lebih tua dari 30 hari."),
-	)
-	items = append(items,
-		a.item("logs", "Log lama di /var/log", "files", []string{"/var/log"}, true, false,
+		a.rotatedItem("logs", "Log lama di /var/log", "/var/log", 14*24*time.Hour,
 			"Hanya log terotasi (*.gz, *.1 …) yang lebih tua dari 14 hari. Log aktif tidak disentuh."),
 	)
 
@@ -374,44 +410,15 @@ func removeChildren(dir string) int64 {
 	return n
 }
 
-// removeOlder deletes regular files under dir whose mtime is before cutoff.
-func removeOlder(dir string, age time.Duration) int64 {
-	cutoff := time.Now().Add(-age)
-	var n int64
-	filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if d.Type()&fs.ModeSymlink != 0 || d.IsDir() {
-			return nil
-		}
-		info, err := d.Info()
-		if err != nil || !info.Mode().IsRegular() || info.ModTime().After(cutoff) {
-			return nil
-		}
-		n += info.Size()
-		_ = os.Remove(p)
-		return nil
-	})
-	return n
-}
-
-var rotatedLogRe = regexp.MustCompile(`(\.\d+(\.gz)?|\.gz)$`)
-
-// removeRotatedLogs deletes rotated log files older than age, leaving active
-// logs alone.
-func removeRotatedLogs(dir string, age time.Duration) int64 {
-	cutoff := time.Now().Add(-age)
+// removeMatching deletes files that keep() accepts, returning the bytes freed.
+func removeMatching(dir string, keep keepFn) int64 {
 	var n int64
 	filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || d.Type()&fs.ModeSymlink != 0 {
 			return nil
 		}
-		if !rotatedLogRe.MatchString(d.Name()) {
-			return nil
-		}
 		info, err := d.Info()
-		if err != nil || !info.Mode().IsRegular() || info.ModTime().After(cutoff) {
+		if err != nil || !keep(d.Name(), info) {
 			return nil
 		}
 		n += info.Size()
@@ -474,14 +481,14 @@ func (a *Agent) cleanPrune(c *Call, p json.RawMessage) (any, error) {
 			reclaimed += removeChildren(a.host(d))
 		}
 	case "tmp":
-		reclaimed += removeOlder(a.host("/tmp"), 7*24*time.Hour)
-		reclaimed += removeOlder(a.host("/var/tmp"), 7*24*time.Hour)
+		reclaimed += removeMatching(a.host("/tmp"), olderThan(time.Now().Add(-7*24*time.Hour)))
+		reclaimed += removeMatching(a.host("/var/tmp"), olderThan(time.Now().Add(-7*24*time.Hour)))
 	case "uploads":
 		for _, d := range a.homePaths("vpsdash-uploads") {
-			reclaimed += removeOlder(a.host(d), 30*24*time.Hour)
+			reclaimed += removeMatching(a.host(d), olderThan(time.Now().Add(-30*24*time.Hour)))
 		}
 	case "logs":
-		reclaimed += removeRotatedLogs(a.host("/var/log"), 14*24*time.Hour)
+		reclaimed += removeMatching(a.host("/var/log"), rotatedOlderThan(time.Now().Add(-14*24*time.Hour)))
 	default:
 		return nil, bad("target tidak dikenal")
 	}
