@@ -83,7 +83,7 @@ export default function terminal(el, ctx) {
 
   el.append(
     h('div', { class: 'head' }, h('h1', { class: 'display md' }, 'Termi', h('em', null, 'nal.')), h('div', { class: 'chips' }, chip)),
-    h('p', { class: 'sub' }, 'Shell asli di VPS, sama seperti lewat SSH. Jalankan Claude Code di sini; sesi tetap berjalan walau halaman ditutup. Salin dengan Cmd/Ctrl+C dan tempel dengan Cmd/Ctrl+V (atau tombol Salin/Tempel), atau tarik gambar ke terminal untuk mengunggahnya.'),
+    h('p', { class: 'sub' }, 'Shell asli di VPS, sama seperti lewat SSH. Jalankan Claude Code di sini; sesi tetap berjalan walau halaman ditutup. Salin dengan Cmd/Ctrl+C dan tempel dengan Cmd/Ctrl+V (atau tombol Salin/Tempel), atau tarik gambar ke terminal untuk mengunggahnya. Tab bisa ditarik untuk diurutkan, klik tengah untuk menutup, dan tombol kisi memindahkan tab ke samping (vertikal).'),
     card, fileIn);
 
   // ---------- keys for phones (no Esc, Tab or arrows on the keyboard) ----------
@@ -222,8 +222,8 @@ export default function terminal(el, ctx) {
     if (from < 0 || to < 0) return;
     ids.splice(to, 0, ids.splice(from, 1)[0]);
     order = ids;
-    try { localStorage.setItem('vd.term.order', JSON.stringify(order)); } catch { /* private mode */ }
     applyOrder();
+    saveOrder();
     drawTabs();
   }
 
@@ -269,6 +269,7 @@ export default function terminal(el, ctx) {
       const dims = term ? { cols: term.cols, rows: term.rows } : {};
       const s = await api('/api/term/sessions', { method: 'POST', body: { kind, ...dims } });
       sessions.push(s);
+      saveOrder();
       lastSig = ''; // force a redraw on the next tick
       connect(s.id);
     } catch (e) { fail(e); }

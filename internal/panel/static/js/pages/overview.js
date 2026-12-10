@@ -50,7 +50,7 @@ function spark(samples, cores) {
     let d = '';
     samples.forEach((s, i) => {
       const x = (i / (n - 1)) * W;
-      const y = H - 4 - (Math.min(100, Math.max(0, val(s))) / 100) * (H - 8);
+      const y = H - 4 - (Math.min(100, Math.max(0, val(s) || 0)) / 100) * (H - 8);
       d += (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
     });
     const p = svgEl('path', {
@@ -76,6 +76,7 @@ function chart(samples, opts) {
     let m = 0;
     for (const s of series) for (const smp of samples) m = Math.max(m, s.val(smp) || 0);
     max = niceMax(m * 1.12);
+    if (opts.minMax) max = Math.max(max, opts.minMax);
   }
   const y = (v) => pad.t + ih - Math.min(1, Math.max(0, v / max)) * ih;
   const x = (i) => pad.l + (n <= 1 ? 0 : (i / (n - 1)) * iw);
@@ -162,17 +163,26 @@ function seriesStats(samples, val) {
 }
 
 // The expanded history: range picker, three charts and a summary table.
-function openHistory(hist, host) {
-  const cores = Math.max(1, host?.cpuSpec?.logical || host?.cpus || 1);
+function openHistory(hist, o) {
+  const host = o.host || {};
+  const cores = Math.max(1, host.cpuSpec?.logical || host.cpus || 1);
+  const mem = o.mem || {};
+  const root = (o.disks || []).find((d) => d.mount === '/') || (o.disks || [])[0];
   let range = 1440;
   const area = h('div', { class: 'stack', style: { gap: '16px' } });
   const statsArea = h('div');
+  const specRow = h('div', { class: 'row wrap', style: { gap: '8px' } },
+    h('span', { class: 'chip mono' }, `${cores} vCPU`),
+    host.cpuSpec?.model && h('span', { class: 'chip', title: host.cpuSpec.model, style: { maxWidth: '100%', overflow: 'hidden' } }, host.cpuSpec.model),
+    mem.total && h('span', { class: 'chip' }, `${bytes(mem.total)} RAM`),
+    root && h('span', { class: 'chip' }, `${bytes(root.total)} ${root.mount}`),
+    host.location && h('span', { class: 'chip' }, host.location));
   const controls = h('div', { class: 'row wrap', style: { gap: '12px', alignItems: 'center' } },
     seg([['60', '1 jam'], ['360', '6 jam'], ['1440', '24 jam']], '1440', (v) => { range = +v; draw(); }),
     h('span', { class: 'spacer' }),
     h('span', { class: 'muted', style: { fontSize: '12.5px' } }, 'Satu titik per menit'));
   const body = h('div', { class: 'stack', style: { gap: '16px' } },
-    controls, area, statsArea,
+    specRow, controls, area, statsArea,
     h('p', { class: 'hint', style: { margin: 0 } }, 'Riwayat disimpan di memori agent dashboard; setelah agent restart, grafik mulai terkumpul lagi dari nol.'));
 
   const pctSeries = [
@@ -234,10 +244,10 @@ function openHistory(hist, host) {
       h('div', { class: 'grid g2' },
         h('div', { class: 'card', style: { margin: 0, padding: '14px 16px' } },
           h('div', { class: 'eyebrow muted' }, 'Jaringan'),
-          chart(data, { series: netSeries, max: 'auto', fmtY: rate, height: 200, label: 'Jaringan masuk dan keluar' })),
+          chart(data, { series: netSeries, max: 'auto', minMax: 1024, fmtY: rate, height: 200, label: 'Jaringan masuk dan keluar' })),
         h('div', { class: 'card', style: { margin: 0, padding: '14px 16px' } },
           h('div', { class: 'eyebrow muted' }, 'Disk I/O'),
-          chart(data, { series: ioSeries, max: 'auto', fmtY: rate, height: 200, label: 'Baca dan tulis disk' }))));
+          chart(data, { series: ioSeries, max: 'auto', minMax: 1024, fmtY: rate, height: 200, label: 'Baca dan tulis disk' }))));
     clear(statsArea, table(data));
   };
   draw();
@@ -271,7 +281,7 @@ export default function overview(el, ctx) {
     const procs = o.procs || {};
     const io = o.diskIO || {};
     const br = o.cpuBreakdown || {};
-    const healthy = !o.containers.problems?.length && memPct < 90 && diskPct < 90 && load[0] < cores * 2;
+    const healthy = !o.containers.error && !o.containers.problems?.length && memPct < 90 && diskPct < 90 && load[0] < cores * 2;
 
     clear(head,
       h('h1', { class: 'display' }, healthy ? ['Server kamu ', h('em', null, 'aman.')] : ['Ada yang ', h('em', null, 'perlu dicek.')]),
@@ -331,12 +341,12 @@ export default function overview(el, ctx) {
             h('span', null, h('i', { style: { background: COLOR.cpu } }), 'CPU'),
             h('span', null, h('i', { style: { background: COLOR.mem } }), 'Memori'),
             h('span', null, h('i', { style: { background: COLOR.load } }), 'Load')),
-          btn('Rincian', { sm: true, icon: 'arrow', onclick: () => openHistory(hist, host) })),
+          btn('Rincian', { sm: true, icon: 'arrow', onclick: () => openHistory(hist, o) })),
         hist.length > 1
           ? h('div', {
             class: 'chartlink', role: 'button', tabindex: 0, title: 'Buka rincian riwayat',
-            onclick: () => openHistory(hist, host),
-            onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openHistory(hist, host); } },
+            onclick: () => openHistory(hist, o),
+            onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openHistory(hist, o); } },
           }, spark(hist, cores))
           : h('p', { class: 'muted' }, 'Riwayat terkumpul tiap menit. Grafik muncul setelah beberapa menit.'),
         hist.length > 1 && h('div', { class: 'row muted', style: { fontSize: '12px', marginTop: '6px' } }, h('span', null, unixTime(hist[0].t)), h('span', { class: 'spacer' }), h('span', null, 'Sekarang'))),
@@ -418,6 +428,6 @@ export default function overview(el, ctx) {
     try { render(await act('system.overview')); } catch (e) { if (first) fail(e); }
     first = false;
   }, 5000);
-  const stopB = poll(async () => { try { hist = await act('system.history', { minutes: 1440 }); } catch { /* ignore */ } }, 60000);
+  const stopB = poll(async () => { try { const h = await act('system.history', { minutes: 1440 }); hist = Array.isArray(h) ? h : []; } catch { /* ignore */ } }, 60000);
   return () => { stopA(); stopB(); };
 }
