@@ -69,6 +69,8 @@ export default function terminal(el, ctx) {
   let routerModels = [], modelPickValue = '', pendingCmd = null;
   let modelCtx = {}, currentModel = '', selectedProvider = 'auto';
   let usageStatus = new Map(), providerStatus = new Map();
+  let sessionModel = {}, lastCall = null;
+  try { sessionModel = JSON.parse(localStorage.getItem('vd.term.models') || '{}') || {}; } catch { sessionModel = {}; }
   try { vertical = localStorage.getItem('vd.term.layout') === 'vertical'; } catch { /* private mode */ }
   try { order = JSON.parse(localStorage.getItem('vd.term.order') || '[]') || []; } catch { order = []; }
   try { modelPickValue = localStorage.getItem('vd.term.model') || ''; } catch { /* private mode */ }
@@ -93,6 +95,8 @@ export default function terminal(el, ctx) {
   const modelText = h('span', null, 'Model: default');
   const provBtn = h('button', { class: 'termkey', type: 'button', title: 'Pilih provider', onclick: () => pickProvider() }, provText);
   const modelBtn = h('button', { class: 'termkey', type: 'button', title: 'Pilih model untuk tab Claude Code berikutnya', onclick: () => pickModel() }, modelText);
+  const startBtn = btn('Mulai Claude', { kind: 'primary', icon: 'play', sm: true, onclick: () => startClaude() });
+  startBtn.style.display = 'none';
 
   el.append(
     h('div', { class: 'head' }, h('h1', { class: 'display md' }, 'Termi', h('em', null, 'nal.')), h('div', { class: 'chips' }, chip)),
@@ -116,7 +120,7 @@ export default function terminal(el, ctx) {
   // connection status, and the few utility actions. The on-screen keyboard
   // keys live in their own row and are hidden on desktop by default.
   const topbar = h('div', { class: 'termtop' },
-    provBtn, modelBtn,
+    provBtn, modelBtn, startBtn,
     h('span', { class: 'spacer' }), modelBadge, status,
     iconBtn('upload', 'Upload gambar ke VPS & ketik path-nya', () => { if (!current) return toast('Buka sesi dulu.', true); fileIn.click(); }, { sm: true }),
     iconBtn('grid', 'Susunan tab: vertikal (samping) / horizontal (atas)', () => setVertical(!vertical), { sm: true }),
@@ -138,6 +142,15 @@ export default function terminal(el, ctx) {
     try { localStorage.setItem('vd.term.keys', showKeys ? 'show' : 'hide'); } catch { /* private mode */ }
     scheduleFit();
     term?.focus();
+  }
+
+  function saveSessionModels() {
+    try { localStorage.setItem('vd.term.models', JSON.stringify(sessionModel)); } catch { /* private mode */ }
+  }
+
+  function startClaude() {
+    toast(modelPickValue ? 'Membuka Claude Code dengan ' + bareId(modelPickValue) + '…' : 'Membuka Claude Code (default)…');
+    create('claude');
   }
 
   // ---------- model for the next Claude tab ----------
@@ -362,6 +375,11 @@ export default function terminal(el, ctx) {
       const sig = sessionSig(next);
       sessions = next;
       applyOrder();
+      let pruned = false;
+      for (const id of Object.keys(sessionModel)) {
+        if (!sessions.some((x) => x.id === id)) { delete sessionModel[id]; pruned = true; }
+      }
+      if (pruned) saveSessionModels();
       // Only rebuild the tab strip when something actually changed, so the
       // periodic check does not touch the DOM while the shell is being used.
       if (sig !== lastSig) { lastSig = sig; drawTabs(); }
@@ -404,6 +422,8 @@ export default function terminal(el, ctx) {
       if (useModel) body.title = 'Claude · ' + bareId(model);
       const s = await api('/api/term/sessions', { method: 'POST', body });
       sessions.push(s);
+      sessionModel[s.id] = useModel ? model : '';
+      saveSessionModels();
       saveOrder();
       if (useModel) {
         // Tell Claude Code the real window for a custom model id, otherwise it
@@ -423,6 +443,8 @@ export default function terminal(el, ctx) {
     if (s.alive && !(await confirmDialog({ title: 'Hentikan ' + s.title + '?', text: 'Semua proses di sesi ini (termasuk Claude Code yang sedang bekerja) akan dihentikan.', ok: 'Hentikan', danger: true }))) return;
     try {
       await api(`/api/term/sessions/${s.id}/kill`, { method: 'POST', body: {} });
+      delete sessionModel[s.id];
+      saveSessionModels();
       if (s.id === current) { disconnect(); current = null; }
       await refresh();
       if (!current) pickDefault();
@@ -444,6 +466,7 @@ export default function terminal(el, ctx) {
     current = null;
     remember(null);
     drawTabs();
+    renderModelBadge();
     sink?.flush();
     term?.reset();
     term?.write('\x1b[2mBelum ada sesi. Klik "Shell" atau "Claude Code" di atas untuk mulai.\x1b[0m\r\n');
@@ -467,6 +490,7 @@ export default function terminal(el, ctx) {
     if (pendingCmd && pendingCmd.id !== id) pendingCmd = null;
     disconnect();
     current = id;
+    renderModelBadge();
     exited = false;
     remember(id);
     drawTabs();
