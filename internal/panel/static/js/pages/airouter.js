@@ -1,4 +1,4 @@
-import { h, clear, icon, btn, iconBtn, act, poll, api, bytes, pct, empty, loading, toast, fail, confirmDialog, can } from '../ui.js';
+import { h, clear, icon, btn, iconBtn, act, poll, api, choose, bytes, pct, empty, loading, toast, fail, confirmDialog, can } from '../ui.js';
 import { openDrawer } from './docker.js';
 
 // ~/ai-router (compose project ai-router): 9router and OmniRoute share
@@ -50,10 +50,13 @@ export default function airouter(el, ctx) {
 
   // ---------- model picker ----------
   let providers = [], currentModel = '', usageDays = 7;
+  let selectedProvider = 'auto', selectedModel = '';
   const modelNow = h('span', { class: 'muted' }, 'Memuat…');
   const modelsNote = h('span', { class: 'muted', style: { fontSize: '13px' } });
-  const provSel = h('select', { class: 'field', style: { width: '190px', flex: '0 1 190px' }, onchange: () => fillModels() });
-  const modelSel = h('select', { class: 'field', style: { width: '260px', flex: '1 1 240px' } });
+  const provText = h('span', null, 'Provider: …');
+  const modelText = h('span', null, 'Model: …');
+  const provBtn = h('button', { class: 'btn sm', type: 'button', onclick: () => pickProvider() }, icon('network', 16), provText);
+  const modelBtn = h('button', { class: 'btn sm', type: 'button', onclick: () => pickModel() }, icon('layers', 16), modelText);
   const saveModelBtn = btn('Simpan model', { kind: 'primary', icon: 'check', sm: true, onclick: () => saveModel() });
   const usageHead = h('span', { class: 'muted' });
   const usageBody = h('tbody');
@@ -81,37 +84,47 @@ export default function airouter(el, ctx) {
   };
 
   const bareModel = (id) => (id && id.includes('/')) ? id.slice(id.indexOf('/') + 1) : (id || '');
+  const allProviders = () => {
+    const list = providers.slice();
+    if (!list.some((p) => p.id === 'auto')) list.unshift({ id: 'auto', models: ['auto'] });
+    return list;
+  };
+  const modelsOf = (pid) => {
+    const p = allProviders().find((x) => x.id === pid);
+    if (!p) return [];
+    const ms = (p.models || []).slice();
+    if (pid === 'auto' && !ms.includes('auto')) ms.unshift('auto');
+    return ms;
+  };
   function providerOfModel(id) {
     if (id === 'auto') return 'auto';
     const bare = bareModel(id);
-    const p = providers.find((x) => x.models.some((m) => m === id || bareModel(m) === bare));
+    const p = allProviders().find((x) => (x.models || []).some((m) => m === id || bareModel(m) === bare));
     if (p) return p.id;
     const pre = id.split('/')[0];
-    return providers.some((x) => x.id === pre) ? pre : (providers[0] ? providers[0].id : 'auto');
+    return allProviders().some((x) => x.id === pre) ? pre : 'auto';
   }
-
-  function fillProviders() {
-    if (!providers.length) {
-      clear(provSel, h('option', { value: '' }, '— tidak tersedia —'));
-      clear(modelSel, h('option', { value: '' }, '—'));
-      return;
-    }
-    const want = providerOfModel(currentModel);
-    clear(provSel, providers.map((p) => h('option', { value: p.id, selected: p.id === want }, providerLabel(p.id) + ' (' + p.models.length + ')')));
-    fillModels(currentModel);
+  function renderModelBtns() {
+    provText.textContent = 'Provider: ' + (selectedProvider === 'auto' ? 'Otomatis' : providerLabel(selectedProvider));
+    modelText.textContent = 'Model: ' + (selectedModel === 'auto' ? 'auto' : (bareModel(selectedModel) || 'pilih'));
+    provBtn.title = 'Pilih provider — sekarang ' + (selectedProvider === 'auto' ? 'Otomatis' : providerLabel(selectedProvider));
+    modelBtn.title = 'Pilih model — sekarang ' + (selectedModel === 'auto' ? 'auto' : (bareModel(selectedModel) || 'belum dipilih'));
   }
-
-  function fillModels(select) {
-    const p = providers.find((x) => x.id === provSel.value);
-    const models = p ? p.models.slice() : [];
-    if (provSel.value === 'auto' && !models.includes('auto')) models.unshift('auto');
-    clear(modelSel, models.map((id) => {
-      const bare = id.includes('/') ? id.slice(id.indexOf('/') + 1) : id;
-      const label = id === 'auto' ? 'auto — router memilih' : bare;
-      const want = select || currentModel;
-      return h('option', { value: id, selected: id === want || (!!want && bareModel(id) === bareModel(want)) }, label);
-    }));
-    if (!models.length) clear(modelSel, h('option', { value: '' }, '—'));
+  function pickProvider() {
+    choose({ title: 'Pilih provider', value: selectedProvider,
+      items: allProviders().map((p) => ({ value: p.id, label: p.id === 'auto' ? 'Otomatis (router memilih)' : providerLabel(p.id), hint: modelsOf(p.id).length + ' model' })),
+      onPick: (id) => {
+        selectedProvider = id;
+        const ms = modelsOf(id);
+        if (!ms.includes(selectedModel) && !ms.some((m) => bareModel(m) === bareModel(selectedModel))) selectedModel = ms[0] || '';
+        renderModelBtns();
+      } });
+  }
+  function pickModel() {
+    const ms = modelsOf(selectedProvider);
+    choose({ title: 'Pilih model — ' + (selectedProvider === 'auto' ? 'Otomatis' : providerLabel(selectedProvider)), value: selectedModel,
+      items: ms.map((id) => ({ value: id, label: id === 'auto' ? 'auto — router memilih' : bareModel(id) })),
+      onPick: (id) => { selectedModel = id; renderModelBtns(); } });
   }
 
   async function loadModel() {
@@ -120,13 +133,17 @@ export default function airouter(el, ctx) {
       const r = await api('/api/router/models');
       providers = r.providers || [];
       currentModel = r.current || '';
-      modelsNote.textContent = providers.length + ' provider · ' + (r.count || 0) + ' model dari OmniRoute';
-      fillProviders();
+      selectedProvider = providerOfModel(currentModel);
+      selectedModel = currentModel || modelsOf(selectedProvider)[0] || '';
+      renderModelBtns();
+      modelsNote.textContent = providers.length + ' provider · ' + (r.count || 0) + ' model siap pakai' +
+        (r.filtered ? ' (hanya yang sudah diisi API key-nya)' : '');
       modelNow.textContent = currentModel ? 'Sekarang: ' + (currentModel === 'auto' ? 'auto (router memilih)' : currentModel) : 'Belum diset';
     } catch (e) {
       providers = [];
-      clear(provSel, h('option', { value: '' }, '—'));
-      clear(modelSel, h('option', { value: '' }, '—'));
+      selectedProvider = 'auto';
+      selectedModel = '';
+      renderModelBtns();
       modelNow.textContent = 'Tidak bisa memuat daftar model';
       modelsNote.textContent = e.message;
     }
@@ -137,7 +154,7 @@ export default function airouter(el, ctx) {
   }
 
   async function saveModel() {
-    const value = modelSel.value;
+    const value = selectedModel;
     if (!value) return;
     const label = value === 'auto' ? 'auto (router memilih)' : value;
     const ok = await confirmDialog({ title: 'Pakai model ini?', text: `Claude Code di VPS ini akan memakai ${label} untuk sesi baru. Sesi yang sedang berjalan tidak berubah.`, ok: 'Simpan' });
@@ -145,7 +162,9 @@ export default function airouter(el, ctx) {
     try {
       await act('router.model.set', { model: value });
       currentModel = value;
+      selectedModel = value;
       modelNow.textContent = 'Sekarang: ' + label;
+      renderModelBtns();
       toast('Model disimpan. Berlaku untuk sesi Claude Code baru.');
     } catch (e) { fail(e); }
   }
@@ -188,11 +207,9 @@ export default function airouter(el, ctx) {
     h('div', { class: 'card flat', style: { marginTop: '16px' } },
       h('div', { class: 'cardhead' }, h('h2', null, 'Model Claude Code'), modelNow),
       canAdmin
-        ? [h('div', { class: 'row wrap', style: { gap: '10px', alignItems: 'center' } },
-            h('span', { class: 'muted' }, 'Provider'), provSel,
-            h('span', { class: 'muted' }, 'Model'), modelSel, saveModelBtn),
+        ? [h('div', { class: 'row wrap', style: { gap: '10px', alignItems: 'center' } }, provBtn, modelBtn, saveModelBtn),
           h('p', { class: 'muted', style: { margin: '6px 0 0', fontSize: '13px' } },
-            'Daftar provider dan model diambil langsung dari OmniRoute. Pilihan ditulis ke ~/.claude/settings.json (ANTHROPIC_MODEL) dan berlaku untuk sesi Claude Code baru; sesi yang sedang berjalan tidak berubah. Menambah provider/model baru tetap lewat OmniRoute.'),
+            'Hanya provider yang sudah diisi API key-nya yang muncul. Pilihan ditulis ke ~/.claude/settings.json (ANTHROPIC_MODEL) dan berlaku untuk sesi Claude Code baru; sesi yang sedang berjalan tidak berubah. Menambah provider/model baru tetap lewat OmniRoute.'),
           modelsNote]
         : h('p', { class: 'muted' }, 'Hanya admin yang bisa mengubah model Claude Code.')),
     h('div', { class: 'card flat', style: { marginTop: '16px' } },
