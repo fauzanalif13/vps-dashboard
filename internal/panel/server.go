@@ -57,6 +57,10 @@ type Server struct {
 
 	setupMu    sync.Mutex
 	setupToken string
+
+	routerMu sync.Mutex
+	routerC  *routerCred
+	routerAt time.Time
 }
 
 const cookieName = "vd_session"
@@ -170,6 +174,7 @@ func (s *Server) routes() http.Handler {
 	mux.Handle("GET /api/panel-settings", s.admin(s.handlePanelSettings))
 	mux.Handle("POST /api/panel-settings", s.admin(s.handlePanelSettingsSave))
 	mux.Handle("/api/a/{action}", s.api(s.handleAgent, true))
+	mux.Handle("GET /api/router/models", s.admin(s.handleRouterModels))
 	mux.Handle("/api/term/", s.admin(s.handleTerm))
 
 	return s.recoverer(s.headers(s.hostCheck(mux)))
