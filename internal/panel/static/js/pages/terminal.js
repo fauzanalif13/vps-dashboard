@@ -67,6 +67,7 @@ export default function terminal(el, ctx) {
   let dragId = null, body = null;
   let vertical = false, order = [];
   let routerModels = [], modelPickValue = '', pendingCmd = null;
+  let modelCtx = {};
   try { vertical = localStorage.getItem('vd.term.layout') === 'vertical'; } catch { /* private mode */ }
   try { order = JSON.parse(localStorage.getItem('vd.term.order') || '[]') || []; } catch { order = []; }
   try { modelPickValue = localStorage.getItem('vd.term.model') || ''; } catch { /* private mode */ }
@@ -132,6 +133,7 @@ export default function terminal(el, ctx) {
     try {
       const r = await api('/api/router/models');
       routerModels = r.providers || [];
+      modelCtx = r.contexts || {};
       const cur = r.current || '';
       const def = h('option', { value: '', selected: !modelPickValue },
         'Model: default' + (cur ? ' (' + (cur === 'auto' ? 'auto' : bareId(cur)) + ')' : ''));
@@ -323,7 +325,15 @@ export default function terminal(el, ctx) {
       const s = await api('/api/term/sessions', { method: 'POST', body });
       sessions.push(s);
       saveOrder();
-      pendingCmd = useModel ? { id: s.id, cmd: 'claude --model ' + shellQuote(model) + '\r' } : null;
+      if (useModel) {
+        // Tell Claude Code the real window for a custom model id, otherwise it
+        // assumes 1m and prints an unrecognized-model warning.
+        const ctx = modelCtx[model];
+        const env = ctx ? 'CLAUDE_CODE_MAX_CONTEXT_TOKENS=' + ctx + ' ' : '';
+        pendingCmd = { id: s.id, cmd: env + 'claude --model ' + shellQuote(model) + '\r' };
+      } else {
+        pendingCmd = null;
+      }
       lastSig = ''; // force a redraw on the next tick
       connect(s.id);
     } catch (e) { fail(e); }

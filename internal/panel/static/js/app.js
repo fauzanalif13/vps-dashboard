@@ -9,6 +9,7 @@ import settings from './pages/settings.js';
 import terminal from './pages/terminal.js';
 import airouter from './pages/airouter.js';
 import clean from './pages/clean.js';
+import docs from './pages/docs.js';
 
 const root = document.getElementById('root');
 const state = { user: null, cleanup: null, collapsed: localStorage.getItem('vd.collapsed') === '1' };
@@ -28,6 +29,7 @@ const NAV = [
   ]],
   ['Admin', [
     ['activity', 'Aktivitas', 'activity', 'admin', activity],
+    ['docs', 'Dokumentasi', 'file', 'viewer', docs],
     ['settings', 'Pengaturan', 'settings', 'viewer', settings],
   ]],
 ];
