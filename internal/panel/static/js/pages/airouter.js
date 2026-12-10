@@ -52,8 +52,8 @@ export default function airouter(el, ctx) {
   let providers = [], currentModel = '', usageDays = 7;
   const modelNow = h('span', { class: 'muted' }, 'Memuat…');
   const modelsNote = h('span', { class: 'muted', style: { fontSize: '13px' } });
-  const provSel = h('select', { class: 'field', style: { minWidth: '150px' }, onchange: () => fillModels() });
-  const modelSel = h('select', { class: 'field', style: { minWidth: '230px', flex: '1 1 230px' } });
+  const provSel = h('select', { class: 'field', style: { width: '190px', flex: '0 1 190px' }, onchange: () => fillModels() });
+  const modelSel = h('select', { class: 'field', style: { width: '260px', flex: '1 1 240px' } });
   const saveModelBtn = btn('Simpan model', { kind: 'primary', icon: 'check', sm: true, onclick: () => saveModel() });
   const usageHead = h('span', { class: 'muted' });
   const usageBody = h('tbody');
@@ -62,6 +62,7 @@ export default function airouter(el, ctx) {
 
   const providerLabel = (id) => ({ auto: 'Otomatis', claude: 'Claude', deepseek: 'DeepSeek', gemini: 'Gemini',
     'codex-app-server': 'Codex', aihorde: 'AI Horde', 'cloudflare-playground': 'Cloudflare', 'duckduckgo-web': 'DuckDuckGo' }[id] || id);
+  if (!canAdmin) modelNow.textContent = 'Hanya admin';
 
   const tok = (n) => {
     n = Number(n) || 0;
@@ -147,6 +148,10 @@ export default function airouter(el, ctx) {
   }
 
   async function loadUsage() {
+    if (!canOp) {
+      clear(usageBody, h('tr', null, h('td', { colspan: 8 }, empty('Butuh operator', 'Pemakaian hanya terlihat oleh operator dan admin.'))));
+      return;
+    }
     try {
       const u = await act('router.usage', { days: usageDays });
       usageHead.textContent = `${u.requests || 0} permintaan · masuk ${tok(u.in)} · keluar ${tok(u.out)} · cache ${tok(u.cacheRead)}`;
