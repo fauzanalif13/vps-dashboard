@@ -320,6 +320,11 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .doc table { width: 100%; border-collapse: collapse; margin-top: 10px; }
 .doc th, .doc td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line-soft); font-size: 13.5px; vertical-align: top; }
 .doc th { color: var(--muted); font-weight: 700; }
+.choose-list { display: flex; flex-direction: column; gap: 6px; max-height: 55vh; overflow-y: auto; margin-top: 12px; }
+.choose-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--card2); font: 600 13.5px var(--sans); }
+.choose-item:hover { background: var(--hover); }
+.choose-item.on { border-color: var(--accent); }
+.choose-item .muted { font-weight: 400; font-size: 12.5px; }
 .termcard.termfull { position: fixed; inset: 0; z-index: 60; border-radius: 0; border: 0; }
 .termcard.termfull .termbody { flex: 1; min-height: 0; }
 .termcard.termfull .termbox { height: auto; flex: 1; min-height: 0; }

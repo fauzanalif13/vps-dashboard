@@ -122,11 +122,11 @@ func routerBases() []string {
 	return []string{"http://omniroute:20128", "http://9router:20128"}
 }
 
-func fetchRouterModels(key string) ([]routerModel, error) {
+func routerGet(key, path string) ([]byte, error) {
 	cl := &http.Client{Timeout: 12 * time.Second}
 	var last error
 	for _, base := range routerBases() {
-		req, err := http.NewRequest(http.MethodGet, base+"/v1/models", nil)
+		req, err := http.NewRequest(http.MethodGet, base+path, nil)
 		if err != nil {
 			last = err
 			continue
@@ -143,19 +143,53 @@ func fetchRouterModels(key string) ([]routerModel, error) {
 			last = fmt.Errorf("router %s menjawab HTTP %d", base, resp.StatusCode)
 			continue
 		}
-		var d struct {
-			Data []routerModel `json:"data"`
-		}
-		if err := json.Unmarshal(b, &d); err != nil {
-			last = err
-			continue
-		}
-		return d.Data, nil
+		return b, nil
 	}
 	if last == nil {
 		last = fmt.Errorf("router tidak terjangkau")
 	}
 	return nil, last
+}
+
+func fetchRouterModels(key string) ([]routerModel, error) {
+	b, err := routerGet(key, "/v1/models")
+	if err != nil {
+		return nil, err
+	}
+	var d struct {
+		Data []routerModel `json:"data"`
+	}
+	if err := json.Unmarshal(b, &d); err != nil {
+		return nil, err
+	}
+	return d.Data, nil
+}
+
+// fetchRouterHealth lists the models of providers that actually have a
+// connection (API key / login) in the router. /v1/models is the whole catalog
+// (hundreds of models the user has not configured); the health list is what
+// can really be used, so the picker shows only that.
+func fetchRouterHealth(key string) (map[string]bool, error) {
+	b, err := routerGet(key, "/api/v1/models/health")
+	if err != nil {
+		return nil, err
+	}
+	var d struct {
+		Data []struct {
+			ID    string `json:"id"`
+			State string `json:"state"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(b, &d); err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, m := range d.Data {
+		if m.ID != "" {
+			out[m.ID] = true
+		}
+	}
+	return out, nil
 }
 
 func prefixOf(id string) string {
@@ -223,6 +257,17 @@ func (s *Server) handleRouterModels(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return errf(502, err.Error())
 	}
+	filtered := false
+	if health, herr := fetchRouterHealth(cred.Key); herr == nil && len(health) > 0 {
+		kept := models[:0]
+		for _, m := range models {
+			if health[m.ID] {
+				kept = append(kept, m)
+			}
+		}
+		models = kept
+		filtered = true
+	}
 	// Context lengths let the Terminal pass CLAUDE_CODE_MAX_CONTEXT_TOKENS for
 	// custom model ids; Claude Code then does not assume a 1m window.
 	contexts := map[string]int64{}
@@ -231,6 +276,7 @@ func (s *Server) handleRouterModels(w http.ResponseWriter, r *http.Request) erro
 			contexts[m.ID] = m.ContextLength
 		}
 	}
-	writeJSON(w, 200, map[string]any{"providers": groupRouterModels(models), "contexts": contexts, "current": cred.Model, "count": len(models)})
+	writeJSON(w, 200, map[string]any{"providers": groupRouterModels(models), "contexts": contexts,
+		"current": cred.Model, "count": len(models), "filtered": filtered})
 	return nil
 }

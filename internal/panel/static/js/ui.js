@@ -170,6 +170,27 @@ const overlays = new Set();
 export function trackOverlay(close) { overlays.add(close); return () => overlays.delete(close); }
 export function closeOverlays() { for (const c of [...overlays]) { try { c(); } catch { /* ignore */ } } overlays.clear(); }
 
+// choose opens a searchable picker in a modal. Used by model/provider buttons:
+// a button shows the current choice, and clicking it opens this list.
+export function choose({ title, items, value, onPick, empty = 'Tidak ada pilihan.' }) {
+  const search = h('input', { class: 'field', placeholder: 'Cari…', autocomplete: 'off', spellcheck: 'false' });
+  const list = h('div', { class: 'choose-list' });
+  const m = modal({ title, body: h('div', { class: 'form' }, search, list) });
+  const draw = () => {
+    const q = search.value.trim().toLowerCase();
+    const shown = items.filter((it) => !q || it.label.toLowerCase().includes(q) || (it.hint || '').toLowerCase().includes(q));
+    if (!shown.length) return clear(list, h('p', { class: 'muted' }, empty));
+    clear(list, shown.map((it) => h('button', { class: 'choose-item' + (it.value === value ? ' on' : ''), type: 'button',
+      onclick: () => { m.close(); onPick(it.value); } },
+      h('span', { class: 'grow' }, it.label),
+      it.hint && h('span', { class: 'muted' }, it.hint),
+      it.value === value && icon('check', 16))));
+  };
+  search.oninput = draw;
+  draw();
+  return m;
+}
+
 export function modal({ title, body, actions = [], size = '', onClose }) {
   let untrack = () => {};
   const close = () => { untrack(); back.remove(); document.removeEventListener('keydown', esc); onClose && onClose(); };
