@@ -66,8 +66,10 @@ export default function terminal(el, ctx) {
   let lastCols = 0, lastRows = 0;
   let dragId = null, body = null;
   let vertical = false, order = [];
+  let routerModels = [], modelPickValue = '', pendingCmd = null;
   try { vertical = localStorage.getItem('vd.term.layout') === 'vertical'; } catch { /* private mode */ }
   try { order = JSON.parse(localStorage.getItem('vd.term.order') || '[]') || []; } catch { order = []; }
+  try { modelPickValue = localStorage.getItem('vd.term.model') || ''; } catch { /* private mode */ }
 
   const tabs = h('div', { class: 'termtabs', role: 'tablist', 'aria-label': 'Sesi terminal' });
   const status = h('span', { class: 'termstatus' });
@@ -80,6 +82,15 @@ export default function terminal(el, ctx) {
   // The model OmniRoute actually routed the newest request to. Claude Code
   // itself only sees "auto", so this is read from the router's call log.
   const modelBadge = h('span', { class: 'termmodel', title: 'Model yang benar-benar dipakai router' }, '');
+  // Model for the NEXT Claude Code tab. Passed as `claude --model ...`, so it
+  // works per session without touching the global ANTHROPIC_MODEL setting.
+  const modelPick = h('select', { class: 'termkey', title: 'Model untuk tab Claude Code berikutnya. Sesi yang sedang berjalan tidak berubah.',
+    style: { width: '210px', maxWidth: '46vw', padding: '0 8px' },
+    onchange: () => {
+      modelPickValue = modelPick.value;
+      try { localStorage.setItem('vd.term.model', modelPickValue); } catch { /* private mode */ }
+      term?.focus();
+    } }, h('option', { value: '' }, 'Model: default'));
 
   el.append(
     h('div', { class: 'head' }, h('h1', { class: 'display md' }, 'Termi', h('em', null, 'nal.')), h('div', { class: 'chips' }, chip)),
@@ -98,7 +109,7 @@ export default function terminal(el, ctx) {
     key('↑', arrow('A'), 'Atas'), key('↓', arrow('B'), 'Bawah'), key('←', arrow('D'), 'Kiri'), key('→', arrow('C'), 'Kanan'), key('⏎', '\r', 'Enter'),
     h('button', { class: 'termkey', type: 'button', title: 'Salin teks yang dipilih (Cmd/Ctrl+C)', onmousedown: (e) => e.preventDefault(), onclick: copySelection }, 'Salin'),
     h('button', { class: 'termkey', type: 'button', title: 'Tempel dari clipboard', onmousedown: (e) => e.preventDefault(), onclick: pasteClipboard }, 'Tempel'),
-    h('span', { class: 'spacer' }), modelBadge, status,
+    h('span', { class: 'spacer' }), modelPick, modelBadge, status,
     iconBtn('upload', 'Upload gambar ke VPS & ketik path-nya', () => { if (!current) return toast('Buka sesi dulu.', true); fileIn.click(); }, { sm: true }),
     iconBtn('grid', 'Susunan tab: vertikal (samping) / horizontal (atas)', () => setVertical(!vertical), { sm: true }),
     iconBtn('sidebar', 'Layar penuh', () => { card.classList.toggle('termfull'); setTimeout(doFit, 50); term?.focus(); }, { sm: true }));
@@ -110,6 +121,41 @@ export default function terminal(el, ctx) {
     body?.classList.toggle('vertical', v);
     try { localStorage.setItem('vd.term.layout', v ? 'vertical' : 'horizontal'); } catch { /* private mode */ }
     scheduleFit();
+  }
+
+  // ---------- model for the next Claude tab ----------
+  const bareId = (id) => (id && id.includes('/')) ? id.slice(id.indexOf('/') + 1) : (id || '');
+  const provLabel = (id) => ({ auto: 'Otomatis', claude: 'Claude', deepseek: 'DeepSeek', gemini: 'Gemini',
+    'codex-app-server': 'Codex', aihorde: 'AI Horde', 'cloudflare-playground': 'Cloudflare', 'duckduckgo-web': 'DuckDuckGo' }[id] || id);
+
+  async function loadModels() {
+    try {
+      const r = await api('/api/router/models');
+      routerModels = r.providers || [];
+      const cur = r.current || '';
+      const def = h('option', { value: '', selected: !modelPickValue },
+        'Model: default' + (cur ? ' (' + (cur === 'auto' ? 'auto' : bareId(cur)) + ')' : ''));
+      const opts = [def];
+      for (const p of routerModels) {
+        let ids = (p.models || []).slice();
+        if (p.id === 'auto' && !ids.includes('auto')) ids.unshift('auto');
+        if (!ids.length) continue;
+        opts.push(h('optgroup', { label: provLabel(p.id) },
+          ids.map((id) => h('option', { value: id, selected: id === modelPickValue }, id === 'auto' ? 'auto — router memilih' : bareId(id)))));
+      }
+      clear(modelPick, opts);
+      // A saved model that no longer exists falls back to the default.
+      if (modelPickValue && !routerModels.some((p) => (p.models || []).includes(modelPickValue) || (p.id === 'auto' && modelPickValue === 'auto'))) {
+        modelPickValue = '';
+        try { localStorage.setItem('vd.term.model', ''); } catch { /* private mode */ }
+      }
+      modelPick.value = modelPickValue;
+      modelPick.title = 'Model untuk tab Claude Code berikutnya (claude --model). Sesi yang sedang berjalan tidak berubah.';
+    } catch (e) {
+      clear(modelPick, h('option', { value: '' }, 'Model: default'));
+      modelPick.value = '';
+      modelPick.title = 'Daftar model tidak tersedia: ' + e.message;
+    }
   }
 
   // ---------- real model badge ----------
@@ -258,7 +304,7 @@ export default function terminal(el, ctx) {
       onauxclick: (e) => { if (e.button === 1) { e.preventDefault(); kill(s); } },
     },
       h('button', { type: 'button', class: 'termtab-main', title: `${s.title} · dibuka ${new Date(s.started).toLocaleString('id-ID')} oleh ${s.actor || '?'} · tarik untuk mengurutkan`, onclick: () => { if (s.id !== current) connect(s.id); else term?.focus(); } },
-        h('span', { class: 'dot ' + (s.alive ? 'ok' : '') }), icon(s.kind === 'claude' ? 'shield' : 'terminal', 15), h('span', { class: 'ellipsis' }, s.title)),
+        h('span', { class: 'dot ' + (s.alive ? 'ok' : '') }), icon((s.kind === 'claude' || s.title.startsWith('Claude')) ? 'shield' : 'terminal', 15), h('span', { class: 'ellipsis' }, s.title)),
       h('button', { type: 'button', class: 'termtab-x', title: s.alive ? 'Hentikan & tutup sesi' : 'Tutup', 'aria-label': 'Tutup ' + s.title, onclick: () => kill(s) }, icon('close', 13)))),
     h('button', { type: 'button', class: 'termtab add', title: 'Shell baru', onclick: () => create('shell') }, icon('plus', 15), 'Shell'),
     info && info.claude && h('button', { type: 'button', class: 'termtab add accent', title: 'Sesi Claude Code baru', onclick: () => create('claude') }, icon('plus', 15), 'Claude Code'));
@@ -267,9 +313,17 @@ export default function terminal(el, ctx) {
   async function create(kind) {
     try {
       const dims = term ? { cols: term.cols, rows: term.rows } : {};
-      const s = await api('/api/term/sessions', { method: 'POST', body: { kind, ...dims } });
+      const model = kind === 'claude' ? (modelPick.value || '') : '';
+      const useModel = !!(kind === 'claude' && model);
+      // A model is passed to Claude Code as `claude --model ...`, typed into a
+      // normal shell. That keeps the choice per tab and leaves the global
+      // ANTHROPIC_MODEL setting (and other tabs) alone.
+      const body = { kind: useModel ? 'shell' : kind, ...dims };
+      if (useModel) body.title = 'Claude · ' + bareId(model);
+      const s = await api('/api/term/sessions', { method: 'POST', body });
       sessions.push(s);
       saveOrder();
+      pendingCmd = useModel ? { id: s.id, cmd: 'claude --model ' + shellQuote(model) + '\r' } : null;
       lastSig = ''; // force a redraw on the next tick
       connect(s.id);
     } catch (e) { fail(e); }
@@ -320,6 +374,7 @@ export default function terminal(el, ctx) {
   }
 
   function connect(id) {
+    if (pendingCmd && pendingCmd.id !== id) pendingCmd = null;
     disconnect();
     current = id;
     exited = false;
@@ -333,11 +388,18 @@ export default function terminal(el, ctx) {
     sock.binaryType = 'arraybuffer';
     ws = sock;
     sock.onopen = () => {
+      if (ws !== sock) return;
       retries = 0;
       setStatus('Tersambung', 'ok');
       lastCols = lastRows = 0;
       sendResize(term.cols, term.rows);
       term.focus();
+      if (pendingCmd && pendingCmd.id === id) {
+        const cmd = pendingCmd.cmd;
+        pendingCmd = null;
+        // A short pause lets the login shell draw its prompt first.
+        setTimeout(() => { if (ws === sock) send(cmd); }, 150);
+      }
     };
     sock.onmessage = (e) => {
       if (typeof e.data !== 'string') { const u8 = new Uint8Array(e.data); if (sink) sink.write(u8); else term.write(u8); return; }
@@ -452,6 +514,7 @@ export default function terminal(el, ctx) {
     doFit();
     await refresh();
     if (stopped) return;
+    loadModels();
     pickDefault();
     pollT = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 12000);
     pollModel();
