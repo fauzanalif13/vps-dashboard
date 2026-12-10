@@ -32,7 +32,7 @@ docker logs vpsdash_panel 2>&1 | grep token
 
 | Menu | Isi |
 |---|---|
-| Ringkasan | CPU, memori, swap, disk, jaringan, grafik 24 jam, container bermasalah, backup terakhir |
+| Ringkasan | CPU, memori, cache & swap, disk, jaringan, proses, I/O disk, spesifikasi asli host (CPU/RAM/disk/NIC/platform), konsumsi container teratas, grafik 24 jam yang bisa diperbesar (CPU/memori/load/jaringan/disk dengan statistik), container bermasalah, backup terakhir |
 | Docker | Semua container per proyek compose; start/stop/restart/jeda; log (ikuti, saring); detail (env, mount, jaringan); image (hapus, bersihkan); volume; network |
 | File | Folder yang diizinkan; buka/edit, pratinjau gambar (deteksi bentrok), upload (drag & drop, progres), unduh (folder jadi zip), buat, ganti nama, pindah, salin, hapus, chmod, kompres zip/tar.gz, ekstrak, cari |
 | Database | Postgres ditemukan otomatis; daftar database & tabel; telusuri baris; query SQL (baca-saja secara bawaan); dump `.sql.gz` |

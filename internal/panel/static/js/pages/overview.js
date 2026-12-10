@@ -1,4 +1,4 @@
-import { h, clear, icon, iconBtn, btn, act, poll, bytes, bytesParts, duration, pct, unixTime, can, fail, modal, seg, empty } from '../ui.js';
+import { h, clear, icon, btn, act, poll, bytes, bytesParts, duration, pct, unixTime, can, fail, modal, seg, empty } from '../ui.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const COLOR = {
