@@ -166,7 +166,7 @@ export default function docs(el) {
     h('p', { class: 'sub' }, 'Klik bagian untuk membuka. Alur yang paling sering dipakai ada di tiga kartu bawah ini.'),
     h('div', { class: 'docquick' },
       quick('1', 'Claude dengan model tertentu', 'Terminal → Provider → Model → Claude Code.'),
-      quick('2', 'Ganti model semua sesi baru', 'AI Router atau Terminal → pilih model → Simpan model.'),
+      quick('2', 'Ganti model semua sesi baru', 'AI Router atau Terminal → pilih model (Terminal menyimpan otomatis).'),
       quick('3', 'Lihat pemakaian', 'AI Router → Pemakaian AI → pilih 24 jam / 7 / 30 hari.')),
     h('div', { class: 'docwrap' }, nav, main));
 }
