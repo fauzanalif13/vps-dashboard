@@ -90,6 +90,7 @@ export default function terminal(el, ctx) {
     onchange: () => {
       modelPickValue = modelPick.value;
       try { localStorage.setItem('vd.term.model', modelPickValue); } catch { /* private mode */ }
+      if (modelPickValue) toast('Tab Claude Code berikutnya: ' + bareId(modelPickValue));
       term?.focus();
     } }, h('option', { value: '' }, 'Model: default'));
 
