@@ -1,4 +1,4 @@
-import { h, clear, icon, iconBtn, btn, api, act, choose, toast, fail, empty, loading, confirmDialog, bytes, ApiError } from '../ui.js';
+import { h, clear, icon, iconBtn, api, act, choose, toast, fail, empty, loading, confirmDialog, bytes, ApiError } from '../ui.js';
 
 // Terminal: a real shell on the VPS (as the login user), the same as over
 // SSH, so Claude Code runs here too. Sessions keep running when the page is
