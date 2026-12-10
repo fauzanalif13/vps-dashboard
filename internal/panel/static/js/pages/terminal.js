@@ -1,4 +1,4 @@
-import { h, clear, icon, iconBtn, btn, api, act, toast, fail, empty, loading, confirmDialog, bytes, ApiError } from '../ui.js';
+import { h, clear, icon, iconBtn, btn, api, act, choose, toast, fail, empty, loading, confirmDialog, bytes, ApiError } from '../ui.js';
 
 // Terminal: a real shell on the VPS (as the login user), the same as over
 // SSH, so Claude Code runs here too. Sessions keep running when the page is
@@ -67,7 +67,7 @@ export default function terminal(el, ctx) {
   let dragId = null, body = null;
   let vertical = false, order = [];
   let routerModels = [], modelPickValue = '', pendingCmd = null;
-  let modelCtx = {};
+  let modelCtx = {}, currentModel = '', selectedProvider = 'auto';
   try { vertical = localStorage.getItem('vd.term.layout') === 'vertical'; } catch { /* private mode */ }
   try { order = JSON.parse(localStorage.getItem('vd.term.order') || '[]') || []; } catch { order = []; }
   try { modelPickValue = localStorage.getItem('vd.term.model') || ''; } catch { /* private mode */ }
@@ -85,14 +85,10 @@ export default function terminal(el, ctx) {
   const modelBadge = h('span', { class: 'termmodel', title: 'Model yang benar-benar dipakai router' }, '');
   // Model for the NEXT Claude Code tab. Passed as `claude --model ...`, so it
   // works per session without touching the global ANTHROPIC_MODEL setting.
-  const modelPick = h('select', { class: 'termkey', title: 'Model untuk tab Claude Code berikutnya. Sesi yang sedang berjalan tidak berubah.',
-    style: { width: '210px', maxWidth: '46vw', padding: '0 8px' },
-    onchange: () => {
-      modelPickValue = modelPick.value;
-      try { localStorage.setItem('vd.term.model', modelPickValue); } catch { /* private mode */ }
-      if (modelPickValue) toast('Tab Claude Code berikutnya: ' + bareId(modelPickValue));
-      term?.focus();
-    } }, h('option', { value: '' }, 'Model: default'));
+  const provText = h('span', null, 'Provider: …');
+  const modelText = h('span', null, 'Model: default');
+  const provBtn = h('button', { class: 'termkey', type: 'button', title: 'Pilih provider', onclick: () => pickProvider() }, provText);
+  const modelBtn = h('button', { class: 'termkey', type: 'button', title: 'Pilih model untuk tab Claude Code berikutnya', onclick: () => pickModel() }, modelText);
 
   el.append(
     h('div', { class: 'head' }, h('h1', { class: 'display md' }, 'Termi', h('em', null, 'nal.')), h('div', { class: 'chips' }, chip)),
@@ -111,7 +107,7 @@ export default function terminal(el, ctx) {
     key('↑', arrow('A'), 'Atas'), key('↓', arrow('B'), 'Bawah'), key('←', arrow('D'), 'Kiri'), key('→', arrow('C'), 'Kanan'), key('⏎', '\r', 'Enter'),
     h('button', { class: 'termkey', type: 'button', title: 'Salin teks yang dipilih (Cmd/Ctrl+C)', onmousedown: (e) => e.preventDefault(), onclick: copySelection }, 'Salin'),
     h('button', { class: 'termkey', type: 'button', title: 'Tempel dari clipboard', onmousedown: (e) => e.preventDefault(), onclick: pasteClipboard }, 'Tempel'),
-    h('span', { class: 'spacer' }), modelPick, modelBadge, status,
+    h('span', { class: 'spacer' }), provBtn, modelBtn, modelBadge, status,
     iconBtn('upload', 'Upload gambar ke VPS & ketik path-nya', () => { if (!current) return toast('Buka sesi dulu.', true); fileIn.click(); }, { sm: true }),
     iconBtn('grid', 'Susunan tab: vertikal (samping) / horizontal (atas)', () => setVertical(!vertical), { sm: true }),
     iconBtn('sidebar', 'Layar penuh', () => { card.classList.toggle('termfull'); setTimeout(doFit, 50); term?.focus(); }, { sm: true }));
@@ -130,34 +126,78 @@ export default function terminal(el, ctx) {
   const provLabel = (id) => ({ auto: 'Otomatis', claude: 'Claude', deepseek: 'DeepSeek', gemini: 'Gemini',
     'codex-app-server': 'Codex', aihorde: 'AI Horde', 'cloudflare-playground': 'Cloudflare', 'duckduckgo-web': 'DuckDuckGo' }[id] || id);
 
+  const allProviders = () => {
+    const list = routerModels.slice();
+    if (!list.some((p) => p.id === 'auto')) list.unshift({ id: 'auto', models: ['auto'] });
+    return list;
+  };
+  const modelsOf = (pid) => {
+    const p = allProviders().find((x) => x.id === pid);
+    if (!p) return [];
+    const ms = (p.models || []).slice();
+    if (pid === 'auto' && !ms.includes('auto')) ms.unshift('auto');
+    return ms;
+  };
+  function providerOfModel(id) {
+    if (id === 'auto') return 'auto';
+    const bare = bareId(id);
+    const p = allProviders().find((x) => (x.models || []).some((m) => m === id || bareId(m) === bare));
+    if (p) return p.id;
+    const pre = (id || '').split('/')[0];
+    return allProviders().some((x) => x.id === pre) ? pre : 'auto';
+  }
+  function saveModelChoice() {
+    try { localStorage.setItem('vd.term.model', modelPickValue); } catch { /* private mode */ }
+  }
+  function renderModelBtns() {
+    provText.textContent = 'Provider: ' + (selectedProvider === 'auto' ? 'Otomatis' : provLabel(selectedProvider));
+    modelText.textContent = 'Model: ' + (modelPickValue ? (modelPickValue === 'auto' ? 'auto' : bareId(modelPickValue)) : 'default');
+    provBtn.title = 'Pilih provider — sekarang ' + (selectedProvider === 'auto' ? 'Otomatis' : provLabel(selectedProvider));
+    modelBtn.title = 'Pilih model untuk tab Claude Code berikutnya — sekarang ' + (modelPickValue ? bareId(modelPickValue) : 'default');
+  }
+  function pickProvider() {
+    choose({ title: 'Pilih provider', value: selectedProvider,
+      items: allProviders().map((p) => ({ value: p.id, label: p.id === 'auto' ? 'Otomatis (router memilih)' : provLabel(p.id), hint: modelsOf(p.id).length + ' model' })),
+      onPick: (id) => {
+        selectedProvider = id;
+        const ms = modelsOf(id);
+        if (!modelPickValue || !ms.some((m) => m === modelPickValue || bareId(m) === bareId(modelPickValue))) {
+          modelPickValue = ms[0] || '';
+          saveModelChoice();
+        }
+        renderModelBtns();
+      } });
+  }
+  function pickModel() {
+    const ms = modelsOf(selectedProvider);
+    choose({ title: 'Pilih model — ' + (selectedProvider === 'auto' ? 'Otomatis' : provLabel(selectedProvider)), value: modelPickValue,
+      items: [{ value: '', label: 'Default — ikut pengaturan global' }, ...ms.map((id) => ({ value: id, label: id === 'auto' ? 'auto — router memilih' : bareId(id) }))],
+      onPick: (id) => {
+        modelPickValue = id;
+        saveModelChoice();
+        if (!id) selectedProvider = providerOfModel(currentModel);
+        renderModelBtns();
+        if (id) toast('Tab Claude Code berikutnya: ' + bareId(id));
+      } });
+  }
   async function loadModels() {
     try {
       const r = await api('/api/router/models');
       routerModels = r.providers || [];
       modelCtx = r.contexts || {};
-      const cur = r.current || '';
-      const def = h('option', { value: '', selected: !modelPickValue },
-        'Model: default' + (cur ? ' (' + (cur === 'auto' ? 'auto' : bareId(cur)) + ')' : ''));
-      const opts = [def];
-      for (const p of routerModels) {
-        let ids = (p.models || []).slice();
-        if (p.id === 'auto' && !ids.includes('auto')) ids.unshift('auto');
-        if (!ids.length) continue;
-        opts.push(h('optgroup', { label: provLabel(p.id) },
-          ids.map((id) => h('option', { value: id, selected: id === modelPickValue }, id === 'auto' ? 'auto — router memilih' : bareId(id)))));
-      }
-      clear(modelPick, opts);
-      // A saved model that no longer exists falls back to the default.
-      if (modelPickValue && !routerModels.some((p) => (p.models || []).includes(modelPickValue) || (p.id === 'auto' && modelPickValue === 'auto'))) {
+      currentModel = r.current || '';
+      // A saved model that is no longer offered falls back to the default.
+      if (modelPickValue && !allProviders().some((p) => modelsOf(p.id).some((m) => m === modelPickValue || bareId(m) === bareId(modelPickValue)))) {
         modelPickValue = '';
-        try { localStorage.setItem('vd.term.model', ''); } catch { /* private mode */ }
+        saveModelChoice();
       }
-      modelPick.value = modelPickValue;
-      modelPick.title = 'Model untuk tab Claude Code berikutnya (claude --model). Sesi yang sedang berjalan tidak berubah.';
+      selectedProvider = providerOfModel(modelPickValue || currentModel);
+      renderModelBtns();
     } catch (e) {
-      clear(modelPick, h('option', { value: '' }, 'Model: default'));
-      modelPick.value = '';
-      modelPick.title = 'Daftar model tidak tersedia: ' + e.message;
+      routerModels = [];
+      modelCtx = {};
+      renderModelBtns();
+      provBtn.title = 'Daftar provider tidak tersedia: ' + e.message;
     }
   }
 
@@ -316,7 +356,7 @@ export default function terminal(el, ctx) {
   async function create(kind) {
     try {
       const dims = term ? { cols: term.cols, rows: term.rows } : {};
-      const model = kind === 'claude' ? (modelPick.value || '') : '';
+      const model = kind === 'claude' ? (modelPickValue || '') : '';
       const useModel = !!(kind === 'claude' && model);
       // A model is passed to Claude Code as `claude --model ...`, typed into a
       // normal shell. That keeps the choice per tab and leaves the global

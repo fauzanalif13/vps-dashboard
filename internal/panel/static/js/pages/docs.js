@@ -104,9 +104,10 @@ export default function docs(el, ctx) {
       )),
 
     sec('terminal-model', 'Memilih model di Terminal',
-      p('Di kanan bawah terminal ada pilihan ', h('b', null, 'Model'), '. Ini setara memilih model di aplikasi Claude: pilihan berlaku untuk ', h('b', null, 'tab Claude Code berikutnya'), ', bukan mengubah semua sesi.'),
+      p('Di kanan bawah terminal ada dua tombol: ', h('b', null, 'Provider'), ' dan ', h('b', null, 'Model'), '. Ini setara memilih model di aplikasi Claude: pilihan berlaku untuk ', h('b', null, 'tab Claude Code berikutnya'), ', bukan mengubah semua sesi.'),
       ul(
-        li('Pilih provider (Claude, DeepSeek, Gemini, Otomatis, …) lalu modelnya. Daftar diambil langsung dari OmniRoute.'),
+        li('Klik tombol Provider untuk memilih Claude, DeepSeek, Gemini, atau Otomatis. Hanya provider yang sudah diisi API key-nya di OmniRoute yang muncul.'),
+        li('Klik tombol Model di sebelahnya untuk memilih model dari provider itu.'),
         li('Klik ', h('b', null, 'Claude Code'), ' — tab baru dijalankan sebagai ', code('claude --model <model>'), '. Tab itu memakai model tersebut selama hidupnya.'),
         li('Pilihan ', h('b', null, 'default'), ' mengikuti setelan global di halaman AI Router / ', code('~/.claude/settings.json'), '.'),
         li('Sesi yang sedang berjalan tidak berubah. Untuk berganti di tengah sesi, buka tab Claude Code baru dengan model yang diinginkan, atau ketik ', code('/model'), ' di dalam Claude Code.'),
@@ -127,9 +128,9 @@ export default function docs(el, ctx) {
       ),
       h3('Model Claude Code (global)'),
       ul(
-        li('Pilih provider dan model, lalu ', h('b', null, 'Simpan model'), ' (admin). Ini menulis ', code('ANTHROPIC_MODEL'), ' di ', code('~/.claude/settings.json'), '.'),
+        li('Klik tombol Provider lalu tombol Model, kemudian ', h('b', null, 'Simpan model'), ' (admin). Hanya provider yang sudah diisi API key-nya yang muncul. Ini menulis ', code('ANTHROPIC_MODEL'), ' di ', code('~/.claude/settings.json'), '.'),
         li('Berlaku untuk sesi Claude Code baru; sesi berjalan tidak berubah.'),
-        li('Untuk memilih model khusus satu tab tanpa mengubah global, gunakan pilihan Model di halaman Terminal.'),
+        li('Untuk memilih model khusus satu tab tanpa mengubah global, gunakan tombol Provider/Model di halaman Terminal.'),
         li('Pilihan ', h('b', null, 'Otomatis'), ' membiarkan router memilih model per permintaan (memakai kombinasi model di OmniRoute).'),
       ),
       h3('Kalau pindah ke 9router'),
