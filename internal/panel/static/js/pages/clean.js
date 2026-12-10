@@ -1,4 +1,4 @@
-import { h, clear, icon, btn, iconBtn, act, bytes, pct, can, toast, fail, confirmDialog, loading, empty } from '../ui.js';
+import { h, clear, icon, iconBtn, act, bytes, can, toast, fail, confirmDialog, loading, empty } from '../ui.js';
 
 // Cleaning: what is taking up space, and a short list of safe cleanups. The
 // scan only reads sizes; deletions hit fixed, whitelisted targets in the agent
