@@ -17,6 +17,36 @@ async function loadXterm() {
 const enc = new TextEncoder();
 const shellQuote = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? s : "'" + s.replace(/'/g, "'\\''") + "'");
 
+// Coalesce PTY output into one write per animation frame. High-output commands
+// (build logs, `cat` of a big file) then cost one render per frame instead of
+// one per WebSocket message, which keeps long output smooth and cheap.
+function makeWriter(term) {
+  let parts = [], total = 0, raf = 0;
+  const flush = () => {
+    raf = 0;
+    if (!parts.length) return;
+    let buf;
+    if (parts.length === 1) buf = parts[0];
+    else {
+      buf = new Uint8Array(total);
+      let off = 0;
+      for (const p of parts) { buf.set(p, off); off += p.length; }
+    }
+    parts = []; total = 0;
+    term.write(buf);
+  };
+  return {
+    write(u8) {
+      parts.push(u8); total += u8.length;
+      // Flush at once if a burst gets large (or while the tab is hidden and
+      // no frames are being drawn), so memory stays bounded.
+      if (total >= (1 << 20)) flush();
+      else if (!raf) raf = requestAnimationFrame(flush);
+    },
+    flush() { if (raf) { cancelAnimationFrame(raf); raf = 0; } flush(); },
+  };
+}
+
 async function upload(file) {
   let res;
   try {
@@ -31,8 +61,9 @@ async function upload(file) {
 }
 
 export default function terminal(el, ctx) {
-  let stopped = false, info = null, sessions = [], current = null, ws = null, term = null, fit = null, ro = null;
-  let retryT = null, pollT = null, retries = 0, exited = false;
+  let stopped = false, info = null, sessions = [], current = null, ws = null, term = null, fit = null, ro = null, sink = null;
+  let retryT = null, pollT = null, retries = 0, exited = false, lastSig = '', fitRaf = 0;
+  let lastCols = 0, lastRows = 0;
 
   const tabs = h('div', { class: 'termtabs', role: 'tablist', 'aria-label': 'Sesi terminal' });
   const status = h('span', { class: 'termstatus' });
@@ -45,7 +76,7 @@ export default function terminal(el, ctx) {
 
   el.append(
     h('div', { class: 'head' }, h('h1', { class: 'display md' }, 'Termi', h('em', null, 'nal.')), h('div', { class: 'chips' }, chip)),
-    h('p', { class: 'sub' }, 'Shell asli di VPS, sama seperti lewat SSH. Jalankan Claude Code di sini; sesi tetap berjalan walau halaman ditutup. Tempel (Ctrl+V) atau tarik gambar ke terminal untuk mengunggahnya, path-nya langsung diketik.'),
+    h('p', { class: 'sub' }, 'Shell asli di VPS, sama seperti lewat SSH. Jalankan Claude Code di sini; sesi tetap berjalan walau halaman ditutup. Salin dengan Cmd/Ctrl+C dan tempel dengan Cmd/Ctrl+V (atau tombol Salin/Tempel), atau tarik gambar ke terminal untuk mengunggahnya.'),
     card, fileIn);
 
   // ---------- keys for phones (no Esc, Tab or arrows on the keyboard) ----------
@@ -58,6 +89,8 @@ export default function terminal(el, ctx) {
     key('Esc', '\x1b', 'Escape (hentikan Claude)'), key('Tab', '\t'), key('⇧Tab', '\x1b[Z', 'Shift+Tab (ganti mode Claude)'),
     key('Ctrl+C', '\x03'), key('Ctrl+D', '\x04'),
     key('↑', arrow('A'), 'Atas'), key('↓', arrow('B'), 'Bawah'), key('←', arrow('D'), 'Kiri'), key('→', arrow('C'), 'Kanan'), key('⏎', '\r', 'Enter'),
+    h('button', { class: 'termkey', type: 'button', title: 'Salin teks yang dipilih (Cmd/Ctrl+C)', onmousedown: (e) => e.preventDefault(), onclick: copySelection }, 'Salin'),
+    h('button', { class: 'termkey', type: 'button', title: 'Tempel dari clipboard', onmousedown: (e) => e.preventDefault(), onclick: pasteClipboard }, 'Tempel'),
     h('span', { class: 'spacer' }), status,
     iconBtn('upload', 'Upload gambar ke VPS & ketik path-nya', () => { if (!current) return toast('Buka sesi dulu.', true); fileIn.click(); }, { sm: true }),
     iconBtn('sidebar', 'Layar penuh', () => { card.classList.toggle('termfull'); setTimeout(doFit, 50); term?.focus(); }, { sm: true }));
@@ -68,12 +101,59 @@ export default function terminal(el, ctx) {
     if (ws && ws.readyState === 1) ws.send(typeof data === 'string' ? enc.encode(data) : data);
   }
 
+  // ---------- copy / paste ----------
+  // xterm handles Cmd/Ctrl+C/V itself, but only when its hidden textarea keeps
+  // focus and the browser delivers the clipboard events to it. These handlers
+  // make both work the same way everywhere (including over plain HTTP, where
+  // navigator.clipboard is unavailable): copy reads the terminal selection,
+  // paste feeds the clipboard text straight into the session.
+  function clipText(e) {
+    try { return e.clipboardData ? e.clipboardData.getData('text/plain') : ''; } catch { return ''; }
+  }
+
+  async function copySelection() {
+    const sel = term ? term.getSelection() : '';
+    if (!sel) return toast('Pilih teks di terminal dulu.', true);
+    let ok = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(sel); ok = true; }
+    } catch { /* fall back below */ }
+    if (!ok) {
+      // execCommand('copy') works over HTTP too; it needs a real selection.
+      const ta = h('textarea', { style: { position: 'fixed', top: '-1000px', left: '-1000px', opacity: '0' } });
+      ta.value = sel; document.body.appendChild(ta); ta.select();
+      try { ok = document.execCommand('copy'); } catch { ok = false; }
+      ta.remove();
+    }
+    toast(ok ? 'Disalin ' + (sel.length > 40 ? sel.length + ' karakter' : JSON.stringify(sel)) : 'Tidak bisa menyalin otomatis.', !ok);
+    term?.focus();
+  }
+
+  async function pasteClipboard() {
+    if (!current) return toast('Buka sesi dulu.', true);
+    try {
+      if (navigator.clipboard && navigator.clipboard.readText) {
+        const text = await navigator.clipboard.readText();
+        if (text) { term.paste(text); term.focus(); return; }
+        return toast('Clipboard kosong.', true);
+      }
+    } catch { /* not allowed: fall back to the keyboard */ }
+    term?.focus();
+    toast('Browser tidak mengizinkan akses clipboard otomatis; tekan Cmd/Ctrl+V.', true);
+  }
+
   // ---------- sessions ----------
+  const sessionSig = (list) => list.map((s) => s.id + ':' + (s.alive ? 1 : 0) + ':' + s.title).join('|');
+
   async function refresh() {
     try {
       const r = await api('/api/term/sessions');
-      sessions = r.sessions || [];
-      drawTabs();
+      const next = r.sessions || [];
+      const sig = sessionSig(next);
+      sessions = next;
+      // Only rebuild the tab strip when something actually changed, so the
+      // periodic check does not touch the DOM while the shell is being used.
+      if (sig !== lastSig) { lastSig = sig; drawTabs(); }
       return true;
     } catch (e) { if (!stopped) setStatus(e.message, 'bad'); return false; }
   }
@@ -92,6 +172,7 @@ export default function terminal(el, ctx) {
       const dims = term ? { cols: term.cols, rows: term.rows } : {};
       const s = await api('/api/term/sessions', { method: 'POST', body: { kind, ...dims } });
       sessions.push(s);
+      lastSig = ''; // force a redraw on the next tick
       connect(s.id);
     } catch (e) { fail(e); }
   }
@@ -121,6 +202,7 @@ export default function terminal(el, ctx) {
     current = null;
     remember(null);
     drawTabs();
+    sink?.flush();
     term?.reset();
     term?.write('\x1b[2mBelum ada sesi. Klik "Shell" atau "Claude Code" di atas untuk mulai.\x1b[0m\r\n');
     setStatus('');
@@ -132,12 +214,20 @@ export default function terminal(el, ctx) {
     if (ws) { const w = ws; ws = null; w.onclose = null; try { w.close(); } catch { /* ignore */ } }
   }
 
+  function sendResize(cols, rows) {
+    if (!ws || ws.readyState !== 1) return;
+    if (cols === lastCols && rows === lastRows) return;
+    lastCols = cols; lastRows = rows;
+    ws.send(JSON.stringify({ type: 'resize', cols, rows }));
+  }
+
   function connect(id) {
     disconnect();
     current = id;
     exited = false;
     remember(id);
     drawTabs();
+    sink?.flush();
     term.reset();
     setStatus('Menyambung…');
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -147,15 +237,17 @@ export default function terminal(el, ctx) {
     sock.onopen = () => {
       retries = 0;
       setStatus('Tersambung', 'ok');
-      sock.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
+      lastCols = lastRows = 0;
+      sendResize(term.cols, term.rows);
       term.focus();
     };
     sock.onmessage = (e) => {
-      if (typeof e.data !== 'string') { term.write(new Uint8Array(e.data)); return; }
+      if (typeof e.data !== 'string') { const u8 = new Uint8Array(e.data); if (sink) sink.write(u8); else term.write(u8); return; }
       let m = null;
       try { m = JSON.parse(e.data); } catch { return; }
       if (m.type === 'exit') {
         exited = true;
+        sink?.flush();
         term.write(`\r\n\x1b[2m[proses selesai, kode ${m.code}. Buka sesi baru dari tombol di atas.]\x1b[0m\r\n`);
         setStatus('Selesai');
         refresh();
@@ -194,15 +286,34 @@ export default function terminal(el, ctx) {
     toast(paths.length === 1 ? 'Diunggah ke ' + paths[0] : paths.length + ' file diunggah.');
   }
 
-  host.addEventListener('paste', (e) => {
-    const files = [...(e.clipboardData?.files || [])];
-    if (files.length) { e.preventDefault(); e.stopPropagation(); sendFiles(files); }
+  // Intercept copy/paste at the box so it does not depend on xterm keeping
+  // focus: an image or file on the clipboard is uploaded, and text is handed
+  // straight to the session.
+  box.addEventListener('copy', (e) => {
+    if (!term || !term.hasSelection() || !e.clipboardData) return;
+    e.preventDefault(); e.stopPropagation();
+    e.clipboardData.setData('text/plain', term.getSelection());
   }, true);
+  box.addEventListener('paste', (e) => {
+    if (!term) return;
+    const files = [...(e.clipboardData?.files || [])];
+    if (files.length) { e.preventDefault(); e.stopPropagation(); sendFiles(files); return; }
+    const text = clipText(e);
+    if (!text) return; // nothing textual: let the browser/xterm handle it
+    e.preventDefault(); e.stopPropagation();
+    term.paste(text);
+    term.focus();
+  }, true);
+  // Clicking anywhere in the terminal area returns focus to the shell, so
+  // Cmd/Ctrl+V and typing land in the session.
+  box.addEventListener('click', () => term?.focus());
+
   box.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); dropHint.hidden = false; } });
   box.addEventListener('dragleave', (e) => { if (!box.contains(e.relatedTarget)) dropHint.hidden = true; });
   box.addEventListener('drop', (e) => { e.preventDefault(); dropHint.hidden = true; if (e.dataTransfer.files.length) sendFiles([...e.dataTransfer.files]); });
 
   function doFit() { try { fit?.fit(); } catch { /* not visible yet */ } }
+  function scheduleFit() { if (fitRaf) return; fitRaf = requestAnimationFrame(() => { fitRaf = 0; doFit(); }); }
 
   // ---------- start ----------
   async function start() {
@@ -233,25 +344,29 @@ export default function terminal(el, ctx) {
     fit = new X.FitAddon();
     term.loadAddon(fit);
     term.open(host);
+    sink = makeWriter(term);
     term.onData((d) => send(d));
     term.onBinary((d) => { const b = new Uint8Array(d.length); for (let i = 0; i < d.length; i++) b[i] = d.charCodeAt(i) & 255; send(b); });
-    term.onResize(({ cols, rows }) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'resize', cols, rows })); });
-    ro = new ResizeObserver(() => doFit());
+    term.onResize(({ cols, rows }) => sendResize(cols, rows));
+    ro = new ResizeObserver(scheduleFit);
     ro.observe(box);
     doFit();
     await refresh();
     if (stopped) return;
     pickDefault();
-    pollT = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 8000);
+    pollT = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 12000);
   }
   start();
 
   return () => {
     stopped = true;
     clearInterval(pollT);
+    if (fitRaf) cancelAnimationFrame(fitRaf);
     document.removeEventListener('visibilitychange', onVisible);
     disconnect();
     ro?.disconnect();
+    sink?.flush();
+    sink = null;
     term?.dispose();
   };
 }
