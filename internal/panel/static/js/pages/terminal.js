@@ -242,7 +242,8 @@ export default function terminal(el, ctx) {
       }
       const name = r.model || r.requestedModel || '?';
       modelBadge.textContent = (r.combo === 'auto' ? 'auto → ' : '') + name +
-        (r.provider ? ' · ' + r.provider : '') + (r.ageMs != null ? ' · ' + agoText(r.ageMs) : '');
+        (r.provider ? ' · ' + r.provider : '') + (r.ageMs != null ? ' · ' + agoText(r.ageMs) : '') +
+        (r.status && r.status !== 200 ? ' · HTTP ' + r.status : '');
       const tok = r.tokens || {};
       modelBadge.title = [
         'Model: ' + (r.requestedModel || name) + (r.provider ? ' (' + r.provider + ')' : ''),

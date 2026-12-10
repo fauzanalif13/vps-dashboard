@@ -149,7 +149,10 @@ export default function airouter(el, ctx) {
     }
     try {
       const last = await act('router.last');
-      modelNow.textContent += last && last.found && last.model ? ' · terakhir dipakai: ' + last.model : '';
+      if (last && last.found && last.model) {
+        modelNow.textContent += ' · terakhir dipakai: ' + last.model +
+          (last.status && last.status !== 200 ? ' (HTTP ' + last.status + ')' : '');
+      }
     } catch { /* optional */ }
   }
 
