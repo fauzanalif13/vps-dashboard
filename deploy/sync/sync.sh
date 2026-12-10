@@ -17,14 +17,20 @@ BRANCH=${BRANCH:-main}
 REMOTE=${REMOTE:?}
 QUIET=${QUIET:-8}
 POLL=${POLL:-30}
-DEPLOY_SERVICES=${DEPLOY_SERVICES:-agent panel forward tailscale}
+KEY=${KEY:-/keys/id_ed25519}
+# Empty: work it out from the compose profiles in .env (minus sync itself).
+DEPLOY_SERVICES=${DEPLOY_SERVICES:-}
 # Paths that make up the running dashboard.
-DEPLOY_PATHS=(Dockerfile go.mod go.sum main.go internal docker-compose.yml deploy/tailscale)
+DEPLOY_PATHS=(Dockerfile go.mod go.sum main.go internal docker-compose.yml deploy/tailscale deploy/router)
 
 export HOME=/tmp/home
-export GIT_SSH_COMMAND="ssh -i /keys/id_ed25519 -o IdentitiesOnly=yes -o UserKnownHostsFile=/keys/known_hosts -o StrictHostKeyChecking=yes -o BatchMode=yes"
+export GIT_SSH_COMMAND="ssh -i $KEY -o IdentitiesOnly=yes -o UserKnownHostsFile=/keys/known_hosts -o StrictHostKeyChecking=yes -o BatchMode=yes"
 mkdir -p "$HOME"
 cd "$REPO" || exit 1
+if [ -z "$DEPLOY_SERVICES" ]; then
+  DEPLOY_SERVICES=$(docker compose --project-directory "$REPO" -p vpsdash config --services 2>/dev/null | grep -vx sync | tr '\n' ' ')
+  [ -n "$DEPLOY_SERVICES" ] || DEPLOY_SERVICES="agent panel"
+fi
 
 last_msg=""
 log() { [ "$*" = "$last_msg" ] && return; last_msg="$*"; printf '%s %s\n' "$(date '+%F %T')" "$*"; }
