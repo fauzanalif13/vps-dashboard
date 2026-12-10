@@ -275,8 +275,11 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 /* ---------- Terminal ---------- */
 .termcard { display: flex; flex-direction: column; }
 .termcard .termhead { padding: 12px 14px; gap: 8px; }
+.termbody { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.termbody > .termtabs { padding: 12px 14px 8px; }
 .termtabs { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; min-width: 0; }
-.termtab { display: inline-flex; align-items: center; height: 34px; border: 1.5px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font-weight: 700; font-size: 13px; max-width: 240px; }
+.termtab { display: inline-flex; align-items: center; height: 34px; border: 1.5px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font-weight: 700; font-size: 13px; max-width: 240px; cursor: grab; }
+.termtab:active { cursor: grabbing; }
 .termtab.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .termtab.on .dot.ok { background: var(--on-accent); }
 .termtab-main { display: inline-flex; align-items: center; gap: 7px; height: 100%; padding: 0 6px 0 12px; border: 0; background: transparent; color: inherit; font: inherit; min-width: 0; }
@@ -286,6 +289,14 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .termtab.add { gap: 6px; padding: 0 14px 0 10px; color: var(--muted); border-style: dashed; }
 .termtab.add:hover { color: var(--ink); background: var(--hover); }
 .termtab.add.accent { color: var(--accent-text); border-color: var(--accent-text); }
+/* Vertical tab strip, like a browser's side tabs. */
+.termbody.vertical { flex-direction: row; align-items: stretch; }
+.termbody.vertical > .termtabs { flex-direction: column; flex-wrap: nowrap; align-items: stretch; width: 200px; max-width: 42%; flex: none; overflow-y: auto; padding: 12px; gap: 6px; border-right: 1.5px solid var(--line-soft); }
+.termbody.vertical .termtab { width: 100%; max-width: none; }
+.termbody.vertical .termtab-main { flex: 1 1 auto; }
+.termbody.vertical .termtab.add { justify-content: flex-start; }
+.termbody.vertical .termbox { flex: 1 1 auto; min-width: 0; }
+.termmodel { flex: none; font-size: 12.5px; font-weight: 700; color: var(--accent-text); white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 .termbox { position: relative; background: #0e0e10; height: max(360px, calc(100dvh - 330px)); padding: 10px 6px 6px 12px; }
 .termhost { width: 100%; height: 100%; }
 .termhost .xterm { height: 100%; }
@@ -300,10 +311,14 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .termstatus { flex: none; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
 .termstatus.ok { color: var(--ok); } .termstatus.warn { color: var(--warn); } .termstatus.bad { color: var(--bad); }
 .termcard.termfull { position: fixed; inset: 0; z-index: 60; border-radius: 0; border: 0; }
+.termcard.termfull .termbody { flex: 1; min-height: 0; }
 .termcard.termfull .termbox { height: auto; flex: 1; min-height: 0; }
 @media (max-width: 600px) {
   .termbox { height: max(300px, calc(100dvh - 300px)); padding: 6px 2px 4px 6px; }
+  .termbody > .termtabs { padding: 8px 6px 6px; }
+  .termbody.vertical > .termtabs { width: 144px; padding: 8px; }
   .termstatus { display: none; }
+  .termmodel { max-width: 130px; }
 }
 .imgview { display: grid; place-items: center; min-height: 200px; background: repeating-conic-gradient(var(--card2) 0 25%, var(--card) 0 50%) 0 0 / 20px 20px; border-radius: var(--r-mid); padding: 12px; }
 .imgview img { max-width: 100%; max-height: 70vh; object-fit: contain; }
