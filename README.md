@@ -76,6 +76,8 @@ vpsdash update --check
 vpsdash update
 ```
 
+Bila layanan Terminal sedang dipakai dan Anda tidak ingin sesinya terputus, lewati pembaruan binary terminal dengan `vpsdash update --no-term`.
+
 `update` mengunduh rilis terbaru dari GitHub, menyalin file baru ke folder instalasi, **mempertahankan `.env`**, lalu membangun ulang container. Bila layanan Terminal sudah terpasang, binary terminal ikut diperbarui.
 
 Untuk memperbarui CLI `vpsdash` itu sendiri (perintah/perbaikannya), ulangi pemasangan global:
