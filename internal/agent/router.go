@@ -314,13 +314,14 @@ func (a *Agent) lastRouterCall(session string) map[string]any {
 // ---------- usage ----------
 
 type usageAgg struct {
-	Requests int
-	Errors   int
-	In       int64
-	Out      int64
-	Cache    int64
-	DurSum   int64
-	Last     string
+	Requests   int
+	Errors     int
+	In         int64
+	Out        int64
+	Cache      int64
+	DurSum     int64
+	Last       string
+	LastStatus int
 }
 
 func (u *usageAgg) add(s *routerSummary) {
@@ -334,6 +335,7 @@ func (u *usageAgg) add(s *routerSummary) {
 	u.DurSum += s.Duration
 	if s.Timestamp > u.Last {
 		u.Last = s.Timestamp
+		u.LastStatus = s.Status
 	}
 }
 
@@ -343,7 +345,7 @@ func (u *usageAgg) row() map[string]any {
 		avg = u.DurSum / int64(u.Requests)
 	}
 	return map[string]any{"requests": u.Requests, "errors": u.Errors, "in": u.In, "out": u.Out,
-		"cacheRead": u.Cache, "avgMs": avg, "last": u.Last}
+		"cacheRead": u.Cache, "avgMs": avg, "last": u.Last, "lastStatus": u.LastStatus}
 }
 
 func (a *Agent) routerUsage(days int) map[string]any {
