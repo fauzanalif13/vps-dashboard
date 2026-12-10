@@ -133,7 +133,9 @@ func (l *routerLog) sessionID() string {
 func (a *Agent) lastRouterCall(session string) map[string]any {
 	files := a.routerLogFiles()
 	sid := strings.TrimSpace(session)
-	limit := 1
+	// Without a session, look at a couple of the newest files: the very newest
+	// may still be in the middle of being written.
+	limit := 3
 	if sid != "" {
 		limit = routerScanLimit
 	}

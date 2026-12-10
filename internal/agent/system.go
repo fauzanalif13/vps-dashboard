@@ -33,7 +33,7 @@ type Sample struct {
 }
 
 // Metrics reads /proc every 5 s and keeps one averaged sample per minute for
-// 24 hours: about 100 KB, no metrics daemon.
+// 24 hours: a few hundred KB, no metrics daemon.
 type Metrics struct {
 	a        *Agent
 	mu       sync.Mutex
