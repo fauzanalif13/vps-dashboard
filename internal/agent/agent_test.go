@@ -251,3 +251,68 @@ func TestMkdirOwned(t *testing.T) {
 		t.Fatalf("parent mode %v", fi.Mode().Perm())
 	}
 }
+
+func TestParseCPUInfo(t *testing.T) {
+	info := `processor	: 0
+vendor_id	: GenuineIntel
+model name	: Intel(R) Xeon(R) Silver 4214R CPU @ 2.40GHz
+cache size	: 16384 KB
+physical id	: 0
+core id		: 0
+cpu MHz		: 2399.998
+flags		: fpu vme hypervisor avx2
+
+processor	: 1
+vendor_id	: GenuineIntel
+model name	: Intel(R) Xeon(R) Silver 4214R CPU @ 2.40GHz
+cache size	: 16384 KB
+physical id	: 0
+core id		: 1
+cpu MHz		: 2399.998
+flags		: fpu vme hypervisor avx2
+`
+	sp := parseCPUInfo([]byte(info))
+	if sp.Model != "Intel(R) Xeon(R) Silver 4214R CPU @ 2.40GHz" || sp.Vendor != "GenuineIntel" {
+		t.Fatalf("model/vendor = %q/%q", sp.Model, sp.Vendor)
+	}
+	if sp.Logical != 2 || sp.Physical != 2 || sp.CacheKB != 16384 || !sp.Hypervisor {
+		t.Fatalf("counts/cache/hypervisor = %d/%d/%d/%v", sp.Logical, sp.Physical, sp.CacheKB, sp.Hypervisor)
+	}
+	if sp.MHz < 2399 || sp.MHz > 2400 {
+		t.Fatalf("mhz = %v", sp.MHz)
+	}
+	// Without core/physical ids, every logical CPU is its own core.
+	sp = parseCPUInfo([]byte("processor\t: 0\nprocessor\t: 1\n"))
+	if sp.Logical != 2 || sp.Physical != 2 {
+		t.Fatalf("fallback counts = %d/%d", sp.Logical, sp.Physical)
+	}
+}
+
+func TestCPUSample(t *testing.T) {
+	prev := cpuTimes{user: 100, system: 50, idle: 800, iowait: 50}
+	cur := cpuTimes{user: 140, system: 70, idle: 900, iowait: 90}
+	// Deltas: user 40, system 20, idle 100, iowait 40 = 200 total.
+	cpu, user, sys, iowait, steal := cpuSample(prev, cur)
+	want := []float64{30, 20, 10, 20, 0}
+	got := []float64{cpu, user, sys, iowait, steal}
+	for i := range want {
+		if got[i] < want[i]-0.001 || got[i] > want[i]+0.001 {
+			t.Fatalf("cpuSample = %v, want %v", got, want)
+		}
+	}
+	// A counter reset must not underflow into a huge percentage.
+	if c, _, _, _, _ := cpuSample(cpuTimes{user: 10, idle: 10}, cpuTimes{user: 5, idle: 5}); c < 0 || c > 100 {
+		t.Fatalf("counter reset cpu = %v", c)
+	}
+}
+
+func TestRealBlockDevice(t *testing.T) {
+	for name, want := range map[string]bool{
+		"sda": true, "vda": true, "nvme0n1": true,
+		"loop0": false, "ram0": false, "sr0": false, "dm-0": false, "md0": false,
+	} {
+		if got := realBlockDevice(name); got != want {
+			t.Errorf("realBlockDevice(%q) = %v, want %v", name, got, want)
+		}
+	}
+}

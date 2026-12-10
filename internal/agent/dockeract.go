@@ -21,14 +21,22 @@ type ctrStat struct {
 	at       time.Time
 }
 
+// ctrLimit is what the container was configured to use, from inspect.
+type ctrLimit struct {
+	Mem uint64
+	CPU float64
+	at  time.Time
+}
+
 type statCache struct {
 	mu      sync.Mutex
 	m       map[string]ctrStat
+	limits  map[string]ctrLimit
 	running bool
 	last    time.Time
 }
 
-var stats = &statCache{m: map[string]ctrStat{}}
+var stats = &statCache{m: map[string]ctrStat{}, limits: map[string]ctrLimit{}}
 
 type apiContainer struct {
 	ID      string            `json:"Id"`
@@ -78,6 +86,22 @@ func (a *Agent) refreshStats(ids []string) {
 			defer func() { <-sem }()
 			ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 			defer cancel()
+			stats.mu.Lock()
+			lim, ok := stats.limits[id]
+			stats.mu.Unlock()
+			if !ok || time.Since(lim.at) > 10*time.Minute {
+				var x struct {
+					HostConfig struct {
+						Memory   int64 `json:"Memory"`
+						NanoCpus int64 `json:"NanoCpus"`
+					} `json:"HostConfig"`
+				}
+				if err := a.docker.get(ctx, "/containers/"+id+"/json", nil, &x); err == nil {
+					stats.mu.Lock()
+					stats.limits[id] = ctrLimit{Mem: uint64(x.HostConfig.Memory), CPU: float64(x.HostConfig.NanoCpus) / 1e9, at: time.Now()}
+					stats.mu.Unlock()
+				}
+			}
 			var s struct {
 				CPU struct {
 					Usage struct {
@@ -167,6 +191,7 @@ func (a *Agent) registerDocker() {
 				return nil, err
 			}
 			cfg := a.cfg.get()
+			hostMem := readMem().Total
 			var running []string
 			out := make([]map[string]any, 0, len(list))
 			stats.mu.Lock()
@@ -200,7 +225,17 @@ func (a *Agent) registerDocker() {
 				if x.State == "running" {
 					running = append(running, x.ID)
 					if s, ok := stats.m[x.ID]; ok {
-						item["cpu"], item["mem"], item["memLimit"] = s.CPU, s.Mem, s.MemLimit
+						item["cpu"], item["mem"] = s.CPU, s.Mem
+						if lim, ok := stats.limits[x.ID]; ok {
+							if lim.Mem > 0 {
+								item["memLimit"] = lim.Mem
+							}
+							if lim.CPU > 0 {
+								item["cpuLimit"] = lim.CPU
+							}
+						} else if s.MemLimit > 0 && s.MemLimit < hostMem {
+							item["memLimit"] = s.MemLimit
+						}
 					}
 				}
 				out = append(out, item)
