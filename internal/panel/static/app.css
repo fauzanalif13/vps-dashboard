@@ -316,7 +316,7 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .termstatus.ok { color: var(--ok); } .termstatus.warn { color: var(--warn); } .termstatus.bad { color: var(--bad); }
 /* ---------- Dokumentasi ---------- */
 .docquick { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 16px; }
-.docquick .card { margin: 0; }
+.docquick .card.flat { margin: 0; padding: 20px 22px; }
 .docquick b { display: block; margin-bottom: 2px; }
 .docwrap { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 16px; }
 .docnav { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 4px; }
