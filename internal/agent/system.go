@@ -18,47 +18,90 @@ import (
 
 // Sample is one point of the metrics history.
 type Sample struct {
-	T    int64   `json:"t"`
-	CPU  float64 `json:"cpu"`
-	Mem  float64 `json:"mem"` // percent used
-	Load float64 `json:"load"`
-	Rx   float64 `json:"rx"` // bytes per second
-	Tx   float64 `json:"tx"`
+	T      int64   `json:"t"`
+	CPU    float64 `json:"cpu"`
+	User   float64 `json:"user"`   // percent of all CPU time
+	Sys    float64 `json:"sys"`    // kernel
+	Iowait float64 `json:"iowait"` // waiting on disk
+	Steal  float64 `json:"steal"`  // taken by the hypervisor
+	Mem    float64 `json:"mem"`    // percent used
+	Load   float64 `json:"load"`
+	Rx     float64 `json:"rx"`     // network in, bytes per second
+	Tx     float64 `json:"tx"`     // network out, bytes per second
+	DiskR  float64 `json:"diskR"`  // disk read, bytes per second
+	DiskW  float64 `json:"diskW"`  // disk write, bytes per second
 }
 
 // Metrics reads /proc every 5 s and keeps one averaged sample per minute for
-// 24 hours: about 60 KB, no metrics daemon.
+// 24 hours: about 100 KB, no metrics daemon.
 type Metrics struct {
-	a       *Agent
-	mu      sync.Mutex
-	now     Sample
-	hist    []Sample
-	acc     []Sample
-	prevCPU [2]uint64 // idle, total
-	prevNet [2]uint64
-	prevAt  time.Time
+	a        *Agent
+	mu       sync.Mutex
+	now      Sample
+	hist     []Sample
+	acc      []Sample
+	prevCPU  cpuTimes
+	prevDisk [2]uint64 // sectors read, sectors written
+	prevNet  [2]uint64
+	prevAt   time.Time
 }
 
 func newMetrics(a *Agent) *Metrics { return &Metrics{a: a} }
 
-func readCPU() (idle, total uint64) {
+// cpuTimes is the aggregate "cpu" line of /proc/stat.
+type cpuTimes struct {
+	user, nice, system, idle, iowait, irq, softirq, steal uint64
+}
+
+func (c cpuTimes) total() uint64 {
+	return c.user + c.nice + c.system + c.idle + c.iowait + c.irq + c.softirq + c.steal
+}
+
+func parseCPUTimes(line string) cpuTimes {
+	f := strings.Fields(line)
+	if len(f) < 2 {
+		return cpuTimes{}
+	}
+	var v [8]uint64
+	for i := 0; i < 8 && i+1 < len(f); i++ {
+		v[i], _ = strconv.ParseUint(f[i+1], 10, 64)
+	}
+	return cpuTimes{v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]}
+}
+
+func readCPU() cpuTimes {
 	b, err := os.ReadFile("/proc/stat")
 	if err != nil {
-		return
+		return cpuTimes{}
 	}
 	line, _, _ := strings.Cut(string(b), "\n")
-	f := strings.Fields(line)
-	for i, s := range f[1:] {
-		v, _ := strconv.ParseUint(s, 10, 64)
-		total += v
-		if i == 3 || i == 4 { // idle + iowait
-			idle += v
-		}
+	return parseCPUTimes(line)
+}
+
+func delta(a, b uint64) uint64 {
+	if a < b {
+		return 0
 	}
+	return a - b
+}
+
+// cpuSample turns two /proc/stat readings into percentages. Idle and iowait
+// count as not busy, matching the original CPU figure.
+func cpuSample(prev, cur cpuTimes) (cpu, user, sys, iowait, steal float64) {
+	total := delta(cur.total(), prev.total())
+	if total == 0 {
+		return 0, 0, 0, 0, 0
+	}
+	t := float64(total)
+	cpu = 100 - float64(delta(cur.idle, prev.idle)+delta(cur.iowait, prev.iowait))/t*100
+	user = float64(delta(cur.user, prev.user)) / t * 100
+	sys = float64(delta(cur.system, prev.system)) / t * 100
+	iowait = float64(delta(cur.iowait, prev.iowait)) / t * 100
+	steal = float64(delta(cur.steal, prev.steal)) / t * 100
 	return
 }
 
-type memInfo struct{ Total, Avail, SwapTotal, SwapFree, Cached, Buffers uint64 }
+type memInfo struct{ Total, Free, Avail, SwapTotal, SwapFree, Cached, Buffers, SReclaimable, Dirty uint64 }
 
 func readMem() memInfo {
 	var m memInfo
@@ -75,6 +118,8 @@ func readMem() memInfo {
 		switch k {
 		case "MemTotal":
 			m.Total = n
+		case "MemFree":
+			m.Free = n
 		case "MemAvailable":
 			m.Avail = n
 		case "SwapTotal":
@@ -85,6 +130,10 @@ func readMem() memInfo {
 			m.Cached = n
 		case "Buffers":
 			m.Buffers = n
+		case "SReclaimable":
+			m.SReclaimable = n
+		case "Dirty":
+			m.Dirty = n
 		}
 	}
 	return m
@@ -128,9 +177,57 @@ func (m *Metrics) readNet() (rx, tx uint64) {
 	return
 }
 
+// readDisk counts bytes read and written since boot on the host's real block
+// devices. LVM/dm devices are skipped so their traffic is not counted twice.
+func (m *Metrics) readDisk() (read, write uint64) {
+	var allow map[string]bool
+	if ents, err := os.ReadDir(m.a.host("/sys/block")); err == nil {
+		allow = make(map[string]bool, len(ents))
+		for _, e := range ents {
+			if realBlockDevice(e.Name()) {
+				allow[e.Name()] = true
+			}
+		}
+	}
+	p := m.a.host("/proc/diskstats")
+	if m.a.opt.HostPrefix == "" {
+		p = "/proc/diskstats"
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return 0, 0
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		f := strings.Fields(line)
+		if len(f) < 10 || (allow != nil && !allow[f[2]]) {
+			continue
+		}
+		// Fields 6 and 10 are sectors (always 512 bytes) read and written.
+		if v, err := strconv.ParseUint(f[5], 10, 64); err == nil {
+			read += v * 512
+		}
+		if v, err := strconv.ParseUint(f[9], 10, 64); err == nil {
+			write += v * 512
+		}
+	}
+	return read, write
+}
+
+// realBlockDevice reports whether a /sys/block entry is a physical disk, not a
+// loopback, optical drive, RAM disk, RAID or device-mapper layer.
+func realBlockDevice(name string) bool {
+	for _, p := range []string{"loop", "ram", "sr", "fd", "dm-", "md"} {
+		if strings.HasPrefix(name, p) {
+			return false
+		}
+	}
+	return true
+}
+
 func (m *Metrics) sample() {
-	idle, total := readCPU()
+	cur := readCPU()
 	rx, tx := m.readNet()
+	dr, dw := m.readDisk()
 	mem := readMem()
 	load := readLoad()
 	now := time.Now()
@@ -142,16 +239,19 @@ func (m *Metrics) sample() {
 	}
 	if !m.prevAt.IsZero() {
 		dt := now.Sub(m.prevAt).Seconds()
-		if dTotal := total - m.prevCPU[1]; dTotal > 0 {
-			s.CPU = (1 - float64(idle-m.prevCPU[0])/float64(dTotal)) * 100
-		}
+		s.CPU, s.User, s.Sys, s.Iowait, s.Steal = cpuSample(m.prevCPU, cur)
 		if dt > 0 && rx >= m.prevNet[0] && tx >= m.prevNet[1] {
 			s.Rx = float64(rx-m.prevNet[0]) / dt
 			s.Tx = float64(tx-m.prevNet[1]) / dt
 		}
+		if dt > 0 {
+			s.DiskR = float64(delta(dr, m.prevDisk[0])) / dt
+			s.DiskW = float64(delta(dw, m.prevDisk[1])) / dt
+		}
 	}
-	m.prevCPU = [2]uint64{idle, total}
+	m.prevCPU = cur
 	m.prevNet = [2]uint64{rx, tx}
+	m.prevDisk = [2]uint64{dr, dw}
 	m.prevAt = now
 	m.now = s
 	m.acc = append(m.acc, s)
@@ -159,13 +259,21 @@ func (m *Metrics) sample() {
 		var avg Sample
 		for _, x := range m.acc {
 			avg.CPU += x.CPU
+			avg.User += x.User
+			avg.Sys += x.Sys
+			avg.Iowait += x.Iowait
+			avg.Steal += x.Steal
 			avg.Mem += x.Mem
 			avg.Load += x.Load
 			avg.Rx += x.Rx
 			avg.Tx += x.Tx
+			avg.DiskR += x.DiskR
+			avg.DiskW += x.DiskW
 		}
 		n := float64(len(m.acc))
-		avg = Sample{T: now.Unix(), CPU: avg.CPU / n, Mem: avg.Mem / n, Load: avg.Load / n, Rx: avg.Rx / n, Tx: avg.Tx / n}
+		avg = Sample{T: now.Unix(), CPU: avg.CPU / n, User: avg.User / n, Sys: avg.Sys / n, Iowait: avg.Iowait / n,
+			Steal: avg.Steal / n, Mem: avg.Mem / n, Load: avg.Load / n, Rx: avg.Rx / n, Tx: avg.Tx / n,
+			DiskR: avg.DiskR / n, DiskW: avg.DiskW / n}
 		m.hist = append(m.hist, avg)
 		if len(m.hist) > 1440 {
 			m.hist = m.hist[len(m.hist)-1440:]
