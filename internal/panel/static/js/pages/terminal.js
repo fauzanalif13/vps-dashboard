@@ -71,6 +71,9 @@ export default function terminal(el, ctx) {
   try { vertical = localStorage.getItem('vd.term.layout') === 'vertical'; } catch { /* private mode */ }
   try { order = JSON.parse(localStorage.getItem('vd.term.order') || '[]') || []; } catch { order = []; }
   try { modelPickValue = localStorage.getItem('vd.term.model') || ''; } catch { /* private mode */ }
+  const coarse = window.matchMedia('(pointer: coarse)').matches;
+  let showKeys = coarse;
+  try { const k = localStorage.getItem('vd.term.keys'); if (k === 'show') showKeys = true; else if (k === 'hide') showKeys = false; } catch { /* private mode */ }
 
   const tabs = h('div', { class: 'termtabs', role: 'tablist', 'aria-label': 'Sesi terminal' });
   const status = h('span', { class: 'termstatus' });
@@ -92,7 +95,7 @@ export default function terminal(el, ctx) {
 
   el.append(
     h('div', { class: 'head' }, h('h1', { class: 'display md' }, 'Termi', h('em', null, 'nal.')), h('div', { class: 'chips' }, chip)),
-    h('p', { class: 'sub' }, 'Shell asli di VPS, sama seperti lewat SSH. Jalankan Claude Code di sini; sesi tetap berjalan walau halaman ditutup. Salin dengan Cmd/Ctrl+C dan tempel dengan Cmd/Ctrl+V (atau tombol Salin/Tempel), atau tarik gambar ke terminal untuk mengunggahnya. Tab bisa ditarik untuk diurutkan, klik tengah untuk menutup, dan tombol kisi memindahkan tab ke samping (vertikal).'),
+    h('p', { class: 'sub' }, 'Shell asli di VPS, sama seperti lewat SSH. Sesi tetap berjalan walau halaman ditutup. Pilih Provider dan Model untuk tab Claude Code berikutnya; tab bisa ditarik, klik tengah menutup, ikon kisi memindahkan tab ke samping.'),
     card, fileIn);
 
   // ---------- keys for phones (no Esc, Tab or arrows on the keyboard) ----------
@@ -101,16 +104,23 @@ export default function terminal(el, ctx) {
     onclick: () => { send(typeof seq === 'function' ? seq() : seq); term?.focus(); } }, label);
   const app = () => term && term.modes.applicationCursorKeysMode;
   const arrow = (c) => () => (app() ? '\x1bO' : '\x1b[') + c;
-  const keybar = h('div', { class: 'termkeys' },
+  const keybar = h('div', { class: 'termkeys' + (showKeys ? '' : ' hide') },
     key('Esc', '\x1b', 'Escape (hentikan Claude)'), key('Tab', '\t'), key('⇧Tab', '\x1b[Z', 'Shift+Tab (ganti mode Claude)'),
     key('Ctrl+C', '\x03'), key('Ctrl+D', '\x04'),
     key('↑', arrow('A'), 'Atas'), key('↓', arrow('B'), 'Bawah'), key('←', arrow('D'), 'Kiri'), key('→', arrow('C'), 'Kanan'), key('⏎', '\r', 'Enter'),
     h('button', { class: 'termkey', type: 'button', title: 'Salin teks yang dipilih (Cmd/Ctrl+C)', onmousedown: (e) => e.preventDefault(), onclick: copySelection }, 'Salin'),
-    h('button', { class: 'termkey', type: 'button', title: 'Tempel dari clipboard', onmousedown: (e) => e.preventDefault(), onclick: pasteClipboard }, 'Tempel'),
-    h('span', { class: 'spacer' }), provBtn, modelBtn, modelBadge, status,
+    h('button', { class: 'termkey', type: 'button', title: 'Tempel dari clipboard', onmousedown: (e) => e.preventDefault(), onclick: pasteClipboard }, 'Tempel'));
+
+  // One tidy toolbar above the terminal: model choice, real routed model,
+  // connection status, and the few utility actions. The on-screen keyboard
+  // keys live in their own row and are hidden on desktop by default.
+  const topbar = h('div', { class: 'termtop' },
+    provBtn, modelBtn,
+    h('span', { class: 'spacer' }), modelBadge, status,
     iconBtn('upload', 'Upload gambar ke VPS & ketik path-nya', () => { if (!current) return toast('Buka sesi dulu.', true); fileIn.click(); }, { sm: true }),
     iconBtn('grid', 'Susunan tab: vertikal (samping) / horizontal (atas)', () => setVertical(!vertical), { sm: true }),
-    iconBtn('sidebar', 'Layar penuh', () => { card.classList.toggle('termfull'); setTimeout(doFit, 50); term?.focus(); }, { sm: true }));
+    iconBtn('sidebar', 'Layar penuh', () => { card.classList.toggle('termfull'); setTimeout(doFit, 50); term?.focus(); }, { sm: true }),
+    iconBtn('terminal', 'Tampilkan/sembunyikan tombol keyboard di layar', () => toggleKeys(), { sm: true }));
 
   function setStatus(text, kind = '') { status.textContent = text; status.className = 'termstatus ' + kind; }
 
@@ -119,6 +129,14 @@ export default function terminal(el, ctx) {
     body?.classList.toggle('vertical', v);
     try { localStorage.setItem('vd.term.layout', v ? 'vertical' : 'horizontal'); } catch { /* private mode */ }
     scheduleFit();
+  }
+
+  function toggleKeys() {
+    showKeys = !showKeys;
+    keybar.classList.toggle('hide', !showKeys);
+    try { localStorage.setItem('vd.term.keys', showKeys ? 'show' : 'hide'); } catch { /* private mode */ }
+    scheduleFit();
+    term?.focus();
   }
 
   // ---------- model for the next Claude tab ----------
@@ -185,6 +203,7 @@ export default function terminal(el, ctx) {
       const r = await api('/api/router/models');
       routerModels = r.providers || [];
       modelCtx = r.contexts || {};
+      if (!modelCtx.auto) modelCtx.auto = 1048576; // auto combo: 1m window, no warning
       currentModel = r.current || '';
       // A saved model that is no longer offered falls back to the default.
       if (modelPickValue && !allProviders().some((p) => modelsOf(p.id).some((m) => m === modelPickValue || bareId(m) === bareId(modelPickValue)))) {
@@ -540,7 +559,7 @@ export default function terminal(el, ctx) {
     clear(chip, h('span', { class: 'dot ok' }), info.user + ' @ VPS');
     chip.title = 'Shell: ' + info.shell + ' · upload ke ' + info.uploadDir;
     body = h('div', { class: 'termbody' + (vertical ? ' vertical' : '') }, tabs, box);
-    clear(card, body, keybar);
+    clear(card, topbar, body, keybar);
     let X;
     try { X = await loadXterm(); } catch (e) { clear(card, empty('Gagal memuat terminal', e.message)); return; }
     if (stopped) return;

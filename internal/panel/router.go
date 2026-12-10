@@ -261,64 +261,87 @@ func (s *Server) handleRouterModels(w http.ResponseWriter, r *http.Request) erro
 	}
 
 	// The catalog is ~260 KB and can take a second to build; cache the filtered
-	// answer briefly so opening the page again is instant.
+	// answer briefly so opening the page again is instant. The current model is
+	// read fresh each time so a just-saved choice shows up on reload.
 	s.modelsMu.Lock()
-	if s.modelsVal != nil && s.modelsKey == cred.Key && time.Since(s.modelsAt) < time.Minute {
-		b := s.modelsVal
-		s.modelsMu.Unlock()
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		_, _ = w.Write(b)
-		return nil
-	}
+	cached := s.modelsVal
+	hit := cached != nil && s.modelsKey == cred.Key && time.Since(s.modelsAt) < time.Minute
 	s.modelsMu.Unlock()
 
-	type modelRes struct {
-		ms  []routerModel
-		err error
+	var resp map[string]any
+	if hit {
+		if err := json.Unmarshal(cached, &resp); err != nil {
+			resp = nil
+		}
 	}
-	type healthRes struct {
-		hs  map[string]bool
-		err error
-	}
-	mc, hc := make(chan modelRes, 1), make(chan healthRes, 1)
-	go func() { ms, err := fetchRouterModels(cred.Key); mc <- modelRes{ms, err} }()
-	go func() { hs, err := fetchRouterHealth(cred.Key); hc <- healthRes{hs, err} }()
-	m, h := <-mc, <-hc
-	if m.err != nil {
-		return errf(502, m.err.Error())
-	}
-	models := m.ms
-	filtered := false
-	if h.err == nil && len(h.hs) > 0 {
-		kept := models[:0]
+	if resp == nil {
+		type modelRes struct {
+			ms  []routerModel
+			err error
+		}
+		type healthRes struct {
+			hs  map[string]bool
+			err error
+		}
+		mc, hc := make(chan modelRes, 1), make(chan healthRes, 1)
+		go func() { ms, err := fetchRouterModels(cred.Key); mc <- modelRes{ms, err} }()
+		go func() { hs, err := fetchRouterHealth(cred.Key); hc <- healthRes{hs, err} }()
+		m, h := <-mc, <-hc
+		if m.err != nil {
+			return errf(502, m.err.Error())
+		}
+		models := m.ms
+		filtered := false
+		if h.err == nil && len(h.hs) > 0 {
+			kept := models[:0]
+			for _, x := range models {
+				if h.hs[x.ID] {
+					kept = append(kept, x)
+				}
+			}
+			models = kept
+			filtered = true
+		}
+		// Context lengths let the Terminal pass CLAUDE_CODE_MAX_CONTEXT_TOKENS for
+		// custom model ids; Claude Code then does not assume a 1m window.
+		contexts := map[string]int64{}
 		for _, x := range models {
-			if h.hs[x.ID] {
-				kept = append(kept, x)
+			if x.ContextLength > 0 {
+				contexts[x.ID] = x.ContextLength
 			}
 		}
-		models = kept
-		filtered = true
-	}
-	// Context lengths let the Terminal pass CLAUDE_CODE_MAX_CONTEXT_TOKENS for
-	// custom model ids; Claude Code then does not assume a 1m window.
-	contexts := map[string]int64{}
-	for _, x := range models {
-		if x.ContextLength > 0 {
-			contexts[x.ID] = x.ContextLength
+		resp = map[string]any{"providers": groupRouterModels(models), "contexts": contexts,
+			"current": cred.Model, "count": len(models), "filtered": filtered}
+		if b, err := json.Marshal(resp); err == nil {
+			s.modelsMu.Lock()
+			s.modelsVal = b
+			s.modelsAt = time.Now()
+			s.modelsKey = cred.Key
+			s.modelsMu.Unlock()
 		}
 	}
-	resp := map[string]any{"providers": groupRouterModels(models), "contexts": contexts,
-		"current": cred.Model, "count": len(models), "filtered": filtered}
+	resp["current"] = s.currentClaudeModel(r, cred.Model)
 	b, err := json.Marshal(resp)
 	if err != nil {
 		return err
 	}
-	s.modelsMu.Lock()
-	s.modelsVal = b
-	s.modelsAt = time.Now()
-	s.modelsKey = cred.Key
-	s.modelsMu.Unlock()
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_, _ = w.Write(b)
 	return nil
+}
+
+// currentClaudeModel reads the setting from disk (via the agent) instead of
+// trusting the cached credential, so saving a model is visible immediately.
+func (s *Server) currentClaudeModel(r *http.Request, fallback string) string {
+	data, err := s.agentAction(r, "router.model.get", nil)
+	if err != nil {
+		return fallback
+	}
+	var v struct {
+		Model string `json:"model"`
+	}
+	if json.Unmarshal(data, &v) != nil || v.Model == "" {
+		return fallback
+	}
+	return v.Model
 }
