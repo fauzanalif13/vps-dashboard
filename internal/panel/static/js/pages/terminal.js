@@ -96,7 +96,7 @@ export default function terminal(el, ctx) {
   const modelText = h('span', null, 'Model: default');
   const provBtn = h('button', { class: 'termkey', type: 'button', title: 'Pilih provider', onclick: () => pickProvider() }, provText);
   const modelBtn = h('button', { class: 'termkey', type: 'button', title: 'Pilih model — memilih model langsung membuka tab Claude Code baru', onclick: () => pickModel() }, modelText);
-  const reloadBtn = iconBtn('refresh', 'Muat ulang daftar provider/model dari OmniRoute (tanpa reload halaman)', () => reloadRouter(), { sm: true });
+  const reloadBtn = btn('Reload', { icon: 'refresh', sm: true, title: 'Muat ulang daftar provider/model dari OmniRoute (tanpa reload halaman)', onclick: () => reloadRouter() });
   const saveModelBtn = btn('Simpan model', { icon: 'check', sm: true, onclick: () => saveGlobalModel() });
   const startBtn = btn('Mulai Claude', { kind: 'primary', icon: 'play', sm: true, onclick: () => startClaude() });
   startBtn.style.display = 'none';
