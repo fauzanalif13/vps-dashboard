@@ -24,7 +24,7 @@ func TestWalkUsage(t *testing.T) {
 	if err := os.Symlink(filepath.Join(dir, "a"), filepath.Join(dir, "link")); err != nil {
 		t.Fatal(err)
 	}
-	size, count, truncated := walkUsage(dir, time.Now().Add(time.Second), 1000)
+	size, count, truncated := walkSum(dir, time.Now().Add(time.Second), 1000, regular)
 	if size != 350 || count != 2 || truncated {
 		t.Fatalf("walkUsage = %d %d %v, want 350 2 false", size, count, truncated)
 	}
@@ -35,7 +35,7 @@ func TestWalkUsageTruncates(t *testing.T) {
 	for i := 0; i < 10; i++ {
 		writeFile(t, filepath.Join(dir, string(rune('a'+i))), 10)
 	}
-	_, count, truncated := walkUsage(dir, time.Now().Add(time.Second), 4)
+	_, count, truncated := walkSum(dir, time.Now().Add(time.Second), 4, regular)
 	if count != 4 || !truncated {
 		t.Fatalf("count=%d truncated=%v, want 4 true", count, truncated)
 	}
@@ -74,7 +74,7 @@ func TestRemoveOlder(t *testing.T) {
 	if err := os.Chtimes(old, past, past); err != nil {
 		t.Fatal(err)
 	}
-	reclaimed := removeOlder(dir, 24*time.Hour)
+	reclaimed := removeMatching(dir, olderThan(time.Now().Add(-24*time.Hour)))
 	if reclaimed != 30 {
 		t.Fatalf("reclaimed = %d, want 30", reclaimed)
 	}
@@ -97,7 +97,7 @@ func TestRemoveRotatedLogs(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	reclaimed := removeRotatedLogs(dir, 14*24*time.Hour)
+	reclaimed := removeMatching(dir, rotatedOlderThan(time.Now().Add(-14*24*time.Hour)))
 	if reclaimed != 100 { // app.log.1 (40) + app.log.2.gz (60)
 		t.Fatalf("reclaimed = %d, want 100", reclaimed)
 	}
