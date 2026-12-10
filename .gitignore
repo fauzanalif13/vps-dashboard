@@ -1,4 +1,5 @@
 /vpsdash
 /.env
 /.vpsdash-release.json
+/.npmrc
 *.tmp
