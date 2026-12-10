@@ -125,7 +125,11 @@ func (a *Agent) homeDir() string {
 			return a.host(r.Path)
 		}
 	}
-	return a.host("/home/tamalanrea")
+	home := strings.TrimRight(os.Getenv("VD_HOME_DIR"), "/")
+	if home == "" {
+		home = "/home"
+	}
+	return a.host(home)
 }
 
 // ---------- call logs ----------

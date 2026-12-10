@@ -1,3 +1,4 @@
 /vpsdash
 /.env
+/.vpsdash-release.json
 *.tmp

@@ -6,18 +6,18 @@ import { openDrawer } from './docker.js';
 // publishes that port on the VPS's Tailscale address.
 const PROJECT = 'ai-router';
 const PORT = 20128;
-const DIR = '/home/tamalanrea/ai-router';
+const DIR = '~/ai-router';
 const ROUTERS = [
   { name: '9router', label: '9router', env: 'NR_INITIAL_PASSWORD', text: 'Router asli (JavaScript). Ringan, ±150 MB RAM.' },
   { name: 'omniroute', label: 'OmniRoute', env: 'OR_INITIAL_PASSWORD', text: 'Fork TypeScript dari 9router: lebih banyak provider, cache & kompresi token. ±500 MB RAM.' },
 ];
 
-// The dashboard may be opened as tamalanrea (forward), vpsdash.*.ts.net
+// The dashboard may be opened as <nama-vps> (forward), vpsdash.*.ts.net
 // (tailscale container) or localhost (SSH tunnel). The router is published
 // only on the VPS's own Tailscale name.
 function routerHost() {
   const n = location.hostname;
-  if (!n || n === 'localhost' || n.startsWith('127.') || n.startsWith('vpsdash')) return 'tamalanrea';
+  if (!n || n === 'localhost' || n.startsWith('127.') || n.startsWith('vpsdash')) return 'vpsdash';
   return n;
 }
 

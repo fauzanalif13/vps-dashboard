@@ -1,0 +1,20 @@
+# Optional override: let the panel reach the AI Router (OmniRoute/9router) by
+# container name, so the "AI Router" page can read /v1/models.
+#
+# Aktifkan hanya jika network-nya sudah ada (biasanya dibuat oleh
+# ~/ai-router/docker-compose.yml):
+#
+#   vpsdash router on      # menambahkan file ini ke COMPOSE_FILE di .env
+#   vpsdash router off     # melepasnya lagi
+#
+# Bila network belum ada, `docker compose` akan gagal dengan pesan
+# "network ai-router_default declared as external, but could not be found".
+services:
+  panel:
+    networks:
+      ai-router: {}
+
+networks:
+  ai-router:
+    external: true
+    name: ${VD_ROUTER_NETWORK:-ai-router_default}

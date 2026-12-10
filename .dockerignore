@@ -1,4 +1,12 @@
 .git
+.env
+.env.*
 deploy
 *.md
 !internal/panel/static/fonts/LICENSE.md
+node_modules
+bin
+lib
+package.json
+package-lock.json
+.vpsdash-release.json

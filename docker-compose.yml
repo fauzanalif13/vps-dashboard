@@ -7,17 +7,20 @@
 #                  socket and the host's / under /host, so it is root-equivalent:
 #                  every change it makes is checked and written to its audit log.
 #
-#   vpsdash_forward  publishes the panel on the VPS's own Tailscale address
-#                  (http://<host>:24817 from your tailnet devices). Uses the
-#                  host's existing Tailscale login, so nothing to sign in.
-#   vpsdash_tailscale  optional extra name https://vpsdash.<tailnet>.ts.net
-#                  (userspace mode, no privileges). Open the login link in
+#   vpsdash_forward  optional (profile "tailscale"): publishes the panel on the
+#                  VPS's own Tailscale address (http://<host>:24817 from your
+#                  tailnet devices). Uses the host's existing Tailscale login.
+#   vpsdash_tailscale  optional (profile "tailscale-https"): extra name
+#                  https://vpsdash.<tailnet>.ts.net (userspace mode, no
+#                  privileges). Open the login link in
 #                  `docker logs vpsdash_tailscale` once; it stays valid.
 #   Terminal page  talks to vpsdash-term, a systemd *user* service on the host
 #                  (deploy/term/install.sh), mounted below as /run/vpsdash-term.
-#   vpsdash_sync   keeps this folder and GitHub in step and redeploys on change
+#   vpsdash_sync   optional (profile "sync"): keeps this folder and your own
+#                  GitHub repo in step and redeploys on change
 #                  (deploy/sync/sync.sh). Needs VD_REPO etc. in .env.
 #
+# `vpsdash setup` creates .env and enables only the optional pieces you chose.
 # Start:   docker compose up -d --build
 # Logs:    docker logs vpsdash_panel   (first run prints the setup token)
 name: vpsdash
@@ -36,7 +39,12 @@ services:
       VD_PANEL_UID: "65532"
       VD_SOCKET_GID: "10001"
       VD_SELF: vpsdash_agent,vpsdash_panel
-      TZ: ${VD_TZ:-Asia/Makassar}
+      # Defaults for a fresh install. Existing installs keep config.json in the
+      # agent-data volume, so changing these does not affect saved settings.
+      VD_HOME_DIR: ${VD_HOME_DIR:-/home}
+      VD_BACKUP_DIR: ${VD_BACKUP_DIR:-}
+      VD_PROTECTED: ${VD_PROTECTED:-}
+      TZ: ${VD_TZ:-UTC}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /:/host
@@ -68,7 +76,7 @@ services:
       agent:
         condition: service_started
     environment:
-      TZ: ${VD_TZ:-Asia/Makassar}
+      TZ: ${VD_TZ:-UTC}
       # Host names to accept besides localhost/127.0.0.1 and Tailscale IPs
       # (comma list, '*' allowed).
       VD_HOSTS: ${VD_HOSTS:-vpsdash,vpsdash.*.ts.net}
@@ -82,9 +90,11 @@ services:
       # Folder holding the terminal service's socket (absolute path in .env,
       # created by deploy/term/install.sh). Unset: Terminal page is off.
       - ${VD_TERM_DIR:-term-off}:/run/vpsdash-term:ro
-    # Same network as the AI router, so the AI Router page can read its
-    # /v1/models and show providers/models without opening the router UI.
-    networks: [default, ai-router]
+    # The optional deploy/router/docker-compose.router.yml override adds the
+    # ai-router network (enable with `vpsdash router on`), so a fresh install
+    # does not depend on an external network that may not exist yet.
+    networks:
+      default: {}
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -105,13 +115,14 @@ services:
     command: ["forward"]
     user: "65532:10001"
     network_mode: host
+    profiles: [tailscale]
     restart: unless-stopped
     depends_on: [panel]
     environment:
       VD_FWD_IFACE: ${VD_TS_IFACE:-tailscale0}
       VD_FWD_PORT: ${VD_TS_PORT:-24817}
       VD_FWD_TO: 127.0.0.1:${VD_PORT:-24817}
-      TZ: ${VD_TZ:-Asia/Makassar}
+      TZ: ${VD_TZ:-UTC}
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -125,6 +136,7 @@ services:
     image: tailscale/tailscale:stable
     container_name: vpsdash_tailscale
     hostname: vpsdash
+    profiles: [tailscale-https]
     restart: unless-stopped
     depends_on: [panel]
     entrypoint: ["/bin/sh", "/run.sh"]
@@ -157,12 +169,13 @@ services:
       REPO: ${VD_REPO:-}
       REMOTE: ${VD_SYNC_REMOTE:-}
       BRANCH: ${VD_SYNC_BRANCH:-main}
+      KEY: ${VD_SYNC_KEY:-/keys/id_ed25519}
       POLL: ${VD_SYNC_POLL:-30}
       GIT_AUTHOR_NAME: ${VD_GIT_NAME:-vpsdash-sync}
       GIT_AUTHOR_EMAIL: ${VD_GIT_EMAIL:-vpsdash-sync@localhost}
       GIT_COMMITTER_NAME: ${VD_GIT_NAME:-vpsdash-sync}
       GIT_COMMITTER_EMAIL: ${VD_GIT_EMAIL:-vpsdash-sync@localhost}
-      TZ: ${VD_TZ:-Asia/Makassar}
+      TZ: ${VD_TZ:-UTC}
     volumes:
       # Same path as on the host, so `docker compose` run from here resolves
       # build contexts and bind mounts the way the host does.
@@ -185,10 +198,3 @@ volumes:
   run:
   ts-state:
   term-off:
-
-networks:
-  # Created by ~/ai-router/docker-compose.yml. The panel joins it read-only in
-  # spirit: it only calls the router's API.
-  ai-router:
-    external: true
-    name: ${VD_ROUTER_NETWORK:-ai-router_default}

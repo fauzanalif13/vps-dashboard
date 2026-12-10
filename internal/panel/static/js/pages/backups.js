@@ -81,7 +81,7 @@ export default function backups(el, ctx) {
     const server = h('select', { class: 'field' });
     const database = h('select', { class: 'field' });
     const root = h('select', { class: 'field' });
-    const path = h('input', { class: 'field mono', value: job.path, placeholder: 'contoh: tamalanrea-server/infra/uploads' });
+    const path = h('input', { class: 'field mono', value: job.path, placeholder: 'contoh: proyek/infra/uploads' });
     const sched = h('select', { class: 'field' }, [['daily', 'Tiap hari'], ['weekly', 'Tiap minggu'], ['off', 'Manual saja']].map(([v, l]) => h('option', { value: v, selected: job.schedule === v }, l)));
     const time = h('input', { class: 'field', type: 'time', value: job.time || '02:00' });
     const weekday = h('select', { class: 'field' }, DAYS.map((d, i) => h('option', { value: i, selected: job.weekday === i }, d)));

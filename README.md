@@ -1,122 +1,255 @@
 # VPS Dashboard
 
-Dashboard pribadi untuk mengelola **file, container Docker, database Postgres, dan backup** di VPS ini. Gaya dan arsitekturnya mengikuti [Josjis](https://github.com/mroyyan/josjis) (panel tanpa hak akses + agent dengan daftar aksi tertutup), tetapi dibuat untuk VPS yang **sudah berjalan**: container dan folder yang ada langsung terlihat, tanpa harus dibuat ulang lewat panel.
+Dashboard mandiri untuk mengelola **file, container Docker, database Postgres, backup, dan terminal** di VPS yang sudah berjalan. Arsitekturnya mengikuti [Josjis](https://github.com/mroyyan/josjis): panel web tanpa hak istimewa + agent dengan daftar aksi tertutup.
 
-## Cara membuka
+Satu binary Go, UI HTML/CSS/JS tanpa framework, dan Docker Compose untuk menjalankannya. Tersedia sebagai paket npm sehingga VPS baru bisa disiapkan dengan satu perintah.
 
-Dashboard hanya mendengar di `127.0.0.1:24817` milik VPS dan tidak terlihat dari internet. Dari komputer Anda:
+## Pasang cepat (VPS baru)
+
+Kebutuhan:
+
+- Linux dengan **Docker Engine + Compose v2**
+- **Node.js 18+** (untuk CLI `vpsdash`)
+- User yang bisa mengakses Docker (`sudo usermod -aG docker $USER`, lalu login ulang)
+- `git` bila ingin auto-sync, `tar` untuk update
 
 ```sh
-ssh -N -L 8443:127.0.0.1:24817 tamalanrea@IP-VPS
+npm install -g github:fauzanalif13/vps-dashboard
+vpsdash setup
+```
+
+`vpsdash setup` akan bertanya (bisa juga non-interaktif, lihat bawah), lalu:
+
+1. menyalin file dashboard ke `~/vps-dashboard`,
+2. membuat `.env` sesuai sistem Anda,
+3. membangun image dan menjalankan container,
+4. menawarkan pemasangan layanan Terminal, akses Tailscale, network AI Router, dan auto-sync.
+
+Ambil token setup dan buat admin pertama:
+
+```sh
+vpsdash token
+```
+
+Token juga tercetak sekali saat panel pertama kali jalan. Buka dashboard, masukkan token, buat user admin, lalu pindai QR dengan aplikasi autentikator (TOTP wajib).
+
+### Membuka dashboard
+
+Secara bawaan panel hanya mendengar di `127.0.0.1` VPS. Dari komputer Anda:
+
+```sh
+ssh -N -L 8443:127.0.0.1:24817 <user>@<IP-VPS>
 # lalu buka http://localhost:8443
 ```
 
-### Lewat Tailscale (tanpa SSH, bisa dari HP)
+Bila memilih **Akses Tailscale** saat setup, dashboard juga bisa dibuka dari perangkat yang login ke tailnet yang sama:
 
-VPS ini sudah tergabung di Tailscale sebagai mesin **`tamalanrea`**. Container `vpsdash_forward` memasang dashboard di alamat Tailscale VPS itu, jadi dari laptop/HP yang login ke akun Tailscale yang sama cukup buka:
+```
+http://<nama-vps-tailscale>:24817
+```
 
-- **http://tamalanrea:24817** (MagicDNS), atau
-- **http://100.126.65.30:24817** (IP Tailscale VPS).
-
-Tidak perlu login Tailscale lagi, dan alamat ini tidak terlihat dari internet umum (port hanya dibuka di antarmuka `tailscale0`; lalu lintasnya sudah terenkripsi WireGuard).
-
-**Opsional, alamat HTTPS sendiri:** container `vpsdash_tailscale` bisa memasang dashboard sebagai **https://vpsdash.NAMA-TAILNET.ts.net**. Sekali saja: buka link dari `docker logs vpsdash_tailscale 2>&1 | grep -A2 Login` dan masuk dengan akun Tailscale Anda (link tetap berlaku sampai dipakai). Untuk HTTPS, nyalakan **MagicDNS** dan **HTTPS Certificates** di [admin Tailscale](https://login.tailscale.com/admin/dns); bila mesin lama bernama `vpsdash` yang offline masih ada di halaman Machines, hapus dulu agar nama ini tidak menjadi `vpsdash-1`.
-
-**Pertama kali:** ambil token setup, buat admin, lalu pindai QR dengan aplikasi autentikator (Google Authenticator, Aegis, 1Password, dll.).
+Bila memilih **HTTPS Tailscale**, ambil link login sekali dengan:
 
 ```sh
-docker logs vpsdash_panel 2>&1 | grep token
+docker logs vpsdash_tailscale 2>&1 | grep -i login
 ```
+
+## Update
+
+Cek dan pasang versi terbaru dari branch `main` repo ini:
+
+```sh
+vpsdash update --check
+vpsdash update
+```
+
+`update` mengunduh rilis terbaru dari GitHub, menyalin file baru ke folder instalasi, **mempertahankan `.env`**, lalu membangun ulang container. Bila layanan Terminal sudah terpasang, binary terminal ikut diperbarui.
+
+Untuk memperbarui CLI `vpsdash` itu sendiri (perintah/perbaikannya), ulangi pemasangan global:
+
+```sh
+npm install -g github:fauzanalif13/vps-dashboard
+```
+
+## Perintah
+
+| Perintah | Fungsi |
+|---|---|
+| `vpsdash setup [opsi]` | Pasang dashboard baru |
+| `vpsdash update [--check]` | Perbarui dari GitHub |
+| `vpsdash status` | Ringkasan versi + status container |
+| `vpsdash token` | Tampilkan token setup admin pertama |
+| `vpsdash logs [panel\|agent\|...]` | Ikuti log container |
+| `vpsdash up \| down \| restart \| build` | Kontrol Docker Compose |
+| `vpsdash term install\|status\|logs` | Kelola layanan Terminal (systemd user) |
+| `vpsdash router on\|off` | Gabung/lepas network AI Router |
+| `vpsdash help` | Bantuan |
+
+### Setup non-interaktif
+
+```sh
+vpsdash setup --yes                       # pakai deteksi default
+vpsdash setup --yes --tailscale --terminal
+vpsdash setup --dir ~/dashboard --port 24817 --tz Asia/Jakarta
+vpsdash setup --yes --sync-remote git@github.com:you/repo-vps.git --sync-key ~/.ssh
+vpsdash setup --dry-run                   # tulis file, jangan jalankan Docker
+```
+
+| Opsi | Arti |
+|---|---|
+| `--dir <path>` | Folder instalasi (default `~/vps-dashboard`) |
+| `--port <port>` | Port loopback (default `24817`) |
+| `--tz <zona>` | Zona waktu jadwal backup |
+| `--tailscale` / `--no-tailscale` | Akses lewat alamat Tailscale host |
+| `--tailscale-https` | Tambah container HTTPS Tailscale |
+| `--terminal` / `--no-terminal` | Layanan Terminal (systemd user) |
+| `--router` | Gabung network `ai-router_default` |
+| `--sync-remote <ssh>` | Aktifkan auto-sync ke repo Anda |
+| `--sync-key <dir>` | Folder deploy key + `known_hosts` |
+| `--protected <a,b>` | Container yang hanya bisa diubah admin |
+| `--force` | Timpa template (file `.env` tetap disimpan) |
 
 ## Fitur
 
 | Menu | Isi |
 |---|---|
-| Ringkasan | CPU, memori, cache & swap, disk, jaringan, proses, I/O disk, spesifikasi asli host (CPU/RAM/disk/NIC/platform), konsumsi container teratas, grafik 24 jam yang bisa diperbesar (CPU/memori/load/jaringan/disk dengan statistik), container bermasalah, backup terakhir |
-| Docker | Semua container per proyek compose; start/stop/restart/jeda; log (ikuti, saring); detail (env, mount, jaringan); image (hapus, bersihkan); volume; network |
-| File | Folder yang diizinkan; buka/edit, pratinjau gambar (deteksi bentrok), upload (drag & drop, progres), unduh (folder jadi zip), buat, ganti nama, pindah, salin, hapus, chmod, kompres zip/tar.gz, ekstrak, cari |
-| Database | Postgres ditemukan otomatis; daftar database & tabel; telusuri baris; query SQL (baca-saja secara bawaan); dump `.sql.gz` |
+| Ringkasan | CPU, memori, disk, jaringan, proses, I/O, spesifikasi host, grafik 24 jam, container bermasalah, backup terakhir |
+| Docker | Container per proyek compose; start/stop/restart/jeda; log; detail; image, volume, network |
+| File | Folder yang diizinkan; buka/edit, upload drag & drop, unduh (folder jadi zip), buat, ganti nama, pindah, salin, hapus, chmod, kompres/ekstrak, cari |
+| Database | Postgres ditemukan otomatis; daftar database/tabel; telusuri baris; query SQL (baca-saja bawaan); dump `.sql.gz` |
 | Backup | Jadwal harian/mingguan/manual untuk database atau folder; retensi; unduh/hapus |
-| Cleaning | Analisis pemakaian disk: item yang bisa dihapus (cache APT/npm, log lama, `/tmp`, Trash, unggahan lama, image/container/volume/cache build Docker) beserta ukurannya; penghapusan memakai daftar pembersihan aman di agent, dengan konfirmasi (volume & cache user minta ketik nama) |
-| Terminal | Shell asli di VPS (sebagai user Anda, sama seperti SSH) dan sesi **Claude Code** satu klik (pilih provider/model dari toolbar — langsung membuka tab baru); beberapa tab sesi; sesi tetap jalan walau browser ditutup dan layar diputar ulang saat dibuka lagi; salin/tempel via Cmd/Ctrl+C/V atau tombol Salin/Tempel; tombol Esc/Tab/⇧Tab/Ctrl+C/panah untuk HP; layar penuh. **Upload gambar**: tempel (Ctrl+V), tarik ke terminal, atau tombol upload: file disimpan di `~/vpsdash-uploads/TANGGAL/` dan path-nya langsung diketik ke terminal, jadi Claude Code langsung membaca gambarnya |
-| AI Router | Kelola `~/ai-router` (compose project `ai-router`, repo terpisah): pindah **9router** ↔ **OmniRoute** (satu alamat `:20128`, hanya satu yang berjalan), pilih **provider/model Claude Code** global (admin, ditulis ke `~/.claude/settings.json` → `ANTHROPIC_MODEL`, berlaku untuk sesi baru), **pemakaian AI** per provider/model (24 jam / 7 / 30 hari: permintaan, token masuk/keluar/cache, durasi rata-rata, terakhir), status & log container router, salin Base URL API |
-| Aktivitas | Audit log berantai hash, dengan verifikasi |
-| Dokumentasi | Panduan singkat dalam aplikasi: daftar isi di kiri, bagian yang bisa dibuka-tutup di kanan (peran, terminal, model, AI Router, file/cleaning/backup, database/Docker, pengaturan, sync/deploy, troubleshooting) |
-| Pengaturan | Nama server, sesi & kunci login, folder & batas file, container dilindungi, server DB & izin query tulis, folder backup & sisa disk minimum, pengguna & peran, akun sendiri (password, 2FA, sesi) |
+| Cleaning | Analisis disk: cache APT/npm, log lama, `/tmp`, Trash, upload lama, image/container/volume/cache Docker; hapus dengan konfirmasi |
+| Terminal | Shell asli sebagai user Anda + sesi Claude Code satu klik; beberapa tab; sesi tetap jalan saat browser ditutup; upload gambar |
+| AI Router | Kelola `~/ai-router` (9router/OmniRoute), pilih provider/model Claude Code, lihat pemakaian AI (opsional) |
+| Aktivitas | Audit log berantai SHA-256 dengan verifikasi |
+| Dokumentasi | Panduan singkat di dalam aplikasi |
+| Pengaturan | Nama server, sesi & kunci login, folder & batas file, container dilindungi, DB, backup, pengguna & peran, 2FA |
 
-Semua bisa diatur dari menu **Pengaturan**, kecuali cara akses (port, publik/privat). Itu sengaja hanya bisa diubah lewat SSH di `docker-compose.yml`/`.env`.
+**Peran:** Viewer (Ringkasan, Docker, AI Router, Dokumentasi) · Operator (+ File, Cleaning, Database, Backup) · Admin (+ Terminal, Aktivitas, pengguna, pengaturan).
 
-## Peran
+## Konfigurasi `.env`
 
-- **Viewer**: Ringkasan, Docker, AI Router, Dokumentasi.
-- **Operator**: + File, Cleaning, Database, Backup, pindah router, lihat pemakaian AI.
-- **Admin**: + Terminal, Aktivitas, kelola pengguna, ubah model Claude Code, pengaturan panel.
+`.env` dibuat otomatis oleh `vpsdash setup` dan tidak boleh di-commit. Untuk pemasangan manual, salin dari `.env.example`.
 
-## Keamanan (diadopsi dari Josjis)
+| Variabel | Bawaan | Keterangan |
+|---|---|---|
+| `VD_PORT` | `24817` | Port loopback panel |
+| `VD_TZ` | zona sistem | Dipakai jadwal backup |
+| `VD_HOME_DIR` | `$HOME` | Folder Home di File Manager (path host) |
+| `VD_BACKUP_DIR` | `$HOME/backups/vpsdash` | Folder hasil backup |
+| `VD_PROTECTED` | kosong | Container yang hanya admin boleh stop/restart |
+| `VD_HOSTS` | `vpsdash,vpsdash.*.ts.net` | Nama host tambahan yang diterima panel |
+| `COMPOSE_PROFILES` | kosong | `tailscale`, `tailscale-https`, `sync` |
+| `COMPOSE_FILE` | — | Diisi `vpsdash router on` untuk network AI Router |
+| `VD_TERM_DIR` | `~/.local/state/vpsdash-term` | Socket layanan Terminal |
+| `VD_UID` / `VD_GID` | user saat setup | Dipakai container sync |
+| `DOCKER_GID` | GID docker.sock | Akses Docker untuk container sync |
 
-- **Dua proses.** `vpsdash_panel` (UI/API) berjalan sebagai uid 65532, root filesystem baca-saja, tanpa capability, dan tidak pernah menyentuh host. `vpsdash_agent` **tidak punya jaringan sama sekali** dan hanya menerima aksi bernama (51 aksi) lewat unix socket. Socket itu dicek dengan `SO_PEERCRED`, jadi hanya user panel yang boleh terhubung.
-- **Agent tidak menjalankan perintah bebas.** Semua parameter divalidasi. Database diakses dengan `psql`/`pg_dump` di dalam container DB itu sendiri (argumen, tanpa shell), jadi dashboard tidak menyimpan password database.
-- **Akses file dikurung** dengan `os.Root` (Go 1.25): `..` dan symlink tidak bisa keluar dari folder yang diizinkan. Ekstrak arsip aman dari zip-slip. File baru ikut pemilik folder induknya (bukan root).
-- **Login**: Argon2id + TOTP wajib untuk semua akun, kode tidak bisa dipakai ulang, akun dikunci setelah beberapa kali gagal, cookie `HttpOnly` + `SameSite=Strict`.
-- **Web**: CSP ketat tanpa skrip inline, cek Host (anti DNS rebinding), cek Origin + header khusus (anti CSRF), rate limit.
-- **Audit**: setiap perubahan dicatat sebelum dijalankan, setiap pembacaan data sensitif juga dicatat, dalam log berantai SHA-256.
-- **Terminal hanya untuk admin**, dan dijalankan oleh layanan terpisah `vpsdash-term` di host sebagai user biasa (bukan root, bukan di agent). Socket-nya hanya menerima uid panel (`SO_PEERCRED`); halaman harus dari origin panel sendiri. Membuka, menyambung, menutup sesi, dan upload dicatat di audit log; isi ketikan tidak dicatat (sama seperti SSH).
-- Container yang **dilindungi** (bawaan: `gateway_proxy`, `tamalanrea_db`, `pelayanan_db`) hanya bisa di-stop/restart oleh admin, dengan mengetik namanya. Dashboard tidak bisa menghentikan dirinya sendiri.
+Pengaturan aplikasi (folder, user, backup, container dilindungi, dll.) disimpan di volume `vpsdash_agent-data` dan diubah dari menu **Pengaturan**.
 
-> Agent memegang Docker socket dan `/` host, jadi setara root. Karena itu panel dibuat sekecil mungkin dan hanya bisa dibuka lewat SSH tunnel atau Tailscale (jaringan pribadi Anda).
+## Keamanan
+
+- **Dua proses.** `vpsdash_panel` berjalan sebagai uid 65532, root filesystem baca-saja, tanpa capability, dan tidak menyentuh host. `vpsdash_agent` tidak punya jaringan, hanya menerima aksi bernama lewat unix socket yang dicek dengan `SO_PEERCRED`.
+- **Akses file dikurung** dengan `os.Root` (Go 1.25); ekstrak arsip aman dari zip-slip.
+- **Login:** Argon2id + TOTP wajib, kode tidak bisa dipakai ulang, akun dikunci setelah beberapa kegagalan, cookie `HttpOnly` + `SameSite=Strict`.
+- **Web:** CSP ketat tanpa skrip inline, cek Host (anti DNS rebinding), cek Origin + header khusus (anti CSRF), rate limit.
+- **Audit:** perubahan dicatat sebelum dijalankan, dalam log berantai SHA-256.
+- Agent memegang Docker socket dan `/` host, jadi **setara root**. Karena itu panel sengaja hanya terbuka lewat SSH tunnel atau Tailscale — jangan pernah membuka port panel ke internet publik.
+
+## Komponen opsional
+
+### Terminal
+
+Halaman Terminal memakai layanan systemd **user** (bukan root):
+
+```sh
+vpsdash term install
+vpsdash term status
+vpsdash term logs
+```
+
+Agar tetap jalan setelah reboot tanpa login SSH, aktifkan linger (mungkin butuh sudo sekali): `sudo loginctl enable-linger $USER`. Auto-sync/update tidak memperbarui layanan Terminal; jalankan `vpsdash term install` setelah kode `internal/term` berubah (`vpsdash update` melakukannya otomatis bila unit sudah ada).
+
+### Tailscale
+
+- **Forward** (`tailscale`): memakai login Tailscale yang sudah ada di host dan hanya mendengar di antarmuka `tailscale0`.
+- **HTTPS** (`tailscale-https`): container Tailscale userspace untuk `https://vpsdash.<tailnet>.ts.net`. Nyalakan **MagicDNS** dan **HTTPS Certificates** di admin Tailscale.
+
+### AI Router
+
+Halaman AI Router dirancang untuk instalasi `~/ai-router` (compose project `ai-router`) dengan 9router/OmniRoute di `127.0.0.1:20128`. Panel perlu bergabung ke network `ai-router_default`:
+
+```sh
+vpsdash router on    # hanya jika network sudah ada
+vpsdash router off
+```
+
+Tanpa itu, halaman AI Router tidak bisa membaca katalog model router.
+
+### Auto-sync GitHub
+
+Container `vpsdash_sync` membuat folder instalasi dan repo GitHub Anda tetap sama, lalu membangun ulang dashboard saat kode berubah. **Gunakan repo milik Anda sendiri** — jangan mengarahkan sync ke repo `vpsdash` publik ini, karena perubahan lokal akan di-push ke sana.
+
+Kebutuhan: repo SSH + deploy key dengan izin tulis, folder berisi `id_ed25519` dan `known_hosts`. Setup bisa melakukannya:
+
+```sh
+vpsdash setup --yes --sync-remote git@github.com:you/repo-vps.git --sync-key ~/.ssh
+```
+
+Atau isi bagian auto-sync di `.env`. File yang tampak berisi rahasia (`.env`, private key, token) ditahan dan tidak di-push. Pantau dengan `docker logs -f vpsdash_sync`.
 
 ## Operasional
 
 ```sh
 cd ~/vps-dashboard
-docker compose up -d --build      # pasang / perbarui
-docker compose logs -f            # log
-docker compose down               # matikan (data tetap)
+vpsdash logs              # = docker compose logs -f
+vpsdash status
+vpsdash down              # matikan (data tetap)
+vpsdash up
+docker compose up -d --build
 ```
 
-### Layanan terminal
+Data tersimpan di volume Docker:
 
-Halaman Terminal butuh layanan `vpsdash-term` (systemd *user service*, tanpa root):
+- `vpsdash_agent-data` — pengaturan, audit log, status backup
+- `vpsdash_panel-data` — pengguna, sesi, kunci login
+
+Lupa password/2FA semua admin:
 
 ```sh
-~/vps-dashboard/deploy/term/install.sh     # pasang / perbarui (menutup sesi yang terbuka)
-systemctl --user status vpsdash-term       # status
-journalctl --user -u vpsdash-term -f       # log
+vpsdash down
+docker volume rm vpsdash_panel-data
+vpsdash up
+vpsdash token
 ```
 
-`.env` harus berisi `VD_TERM_DIR=/home/tamalanrea/.local/state/vpsdash-term` (folder socket yang dipasang ke panel). Auto-sync membangun ulang container, tapi **tidak** memperbarui layanan terminal: jalankan `install.sh` lagi bila `internal/term` berubah.
-
-### Auto-sync GitHub
-
-Container `vpsdash_sync` menjaga folder ini dan repo GitHub tetap sama:
-
-- Perubahan di VPS di-commit dan di-push beberapa detik setelah file berhenti diubah.
-- Perubahan di GitHub diambil setiap 30 detik.
-- Bila kode dashboard berubah (dari mana pun), dashboard dibangun ulang dan dijalankan ulang otomatis. Build menjalankan test lebih dulu; kalau gagal, versi lama tetap jalan.
-- File yang tampak berisi rahasia (`.env`, kunci privat, token) **ditahan dan tidak di-push**.
-
-Pantau dengan `docker logs -f vpsdash_sync`, atau lewat menu Docker di dashboard. Push memakai *deploy key* yang hanya berlaku untuk repo ini (`~/.config/vpsdash-sync`). Pengaturannya ada di `.env` (`VD_REPO`, `VD_SYNC_REMOTE`, `VD_SYNC_KEYS`, `COMPOSE_PROFILES=sync`).
-
-### AI Router
-
-Menu **AI Router** mengelola `~/ai-router` (compose project `ai-router`, repo terpisah): **9router** (JavaScript, ±150 MB RAM) dan **OmniRoute** (fork TypeScript, lebih banyak provider + cache/kompresi token, ±500 MB RAM) berbagi alamat yang sama (`:20128`), jadi hanya satu yang berjalan. Pindah lewat kartu *Router aktif* di dashboard atau `cd ~/ai-router && ./switch.sh`. Pilihan model Claude Code (admin) ditulis ke `~/.claude/settings.json` (`ANTHROPIC_MODEL`) dan berlaku untuk sesi Claude Code baru; menambah provider/model baru tetap lewat OmniRoute.
-
-Ubah lewat file `.env` (opsional): `VD_PORT` (bawaan 24817), `VD_TZ` (bawaan `Asia/Makassar`, dipakai untuk jadwal backup), `VD_HOSTS` (nama host tambahan selain localhost).
-
-Data tersimpan di volume Docker `vpsdash_agent-data` (pengaturan, audit log, status backup) dan `vpsdash_panel-data` (pengguna & sesi). Lupa password/2FA semua admin? `docker compose down && docker volume rm vpsdash_panel-data && docker compose up -d`, lalu ambil token setup baru. Pengaturan dan audit log tetap aman.
-
-Memulihkan backup Postgres:
+Pengaturan dan audit log tetap aman di volume agent. Memulihkan backup Postgres:
 
 ```sh
-gunzip -c ~/backups/vpsdash/FILE.sql.gz | docker exec -i pelayanan_db psql -U pelayanan -d pelayanan
+gunzip -c ~/backups/vpsdash/FILE.sql.gz | docker exec -i <db-container> psql -U <user> -d <database>
 ```
+
+## Pemasangan manual (tanpa npm)
+
+```sh
+git clone https://github.com/fauzanalif13/vps-dashboard.git
+cd vps-dashboard
+cp .env.example .env      # sesuaikan
+docker compose up -d --build
+docker logs vpsdash_panel 2>&1 | grep token
+```
+
+Untuk Tailscale/Terminal/AI Router/sync, aktifkan profil dan variabel di `.env` seperti pada `.env.example`.
 
 ## Pengembangan
 
-Satu binary Go (stdlib + `x/crypto` untuk Argon2id + `rsc.io/qr`), UI HTML/CSS/JS biasa yang di-embed (tanpa framework, tanpa build step). Test berjalan otomatis saat `docker compose build`.
-
 ```sh
+npm test                  # test CLI (tanpa dependensi)
 docker run --rm -v "$PWD":/src -w /src golang:1.25-alpine sh -c 'go vet ./... && go test ./...'
 ```
 
-Font: Bricolage Grotesque, DM Sans, DM Mono (SIL OFL 1.1).
+UI memakai HTML/CSS/JS biasa yang di-embed ke binary — tanpa framework dan tanpa build step. Font: Bricolage Grotesque, DM Sans, DM Mono (SIL OFL 1.1).
+
+## Lisensi
+
+MIT. Dibuat untuk kebutuhan pribadi, terinspirasi [Josjis](https://github.com/mroyyan/josjis).

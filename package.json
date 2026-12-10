@@ -1,0 +1,44 @@
+{
+  "name": "vpsdash",
+  "version": "1.0.0",
+  "description": "Dashboard VPS mandiri (file, Docker, database, backup, terminal) yang dipasang lewat npm dan berjalan dengan Docker Compose.",
+  "type": "module",
+  "bin": {
+    "vpsdash": "bin/vpsdash.js"
+  },
+  "files": [
+    "bin/",
+    "lib/",
+    "Dockerfile",
+    ".dockerignore",
+    ".gitignore",
+    "docker-compose.yml",
+    "go.mod",
+    "go.sum",
+    "main.go",
+    "internal/",
+    "deploy/",
+    ".env.example",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fauzanalif13/vps-dashboard.git"
+  },
+  "keywords": [
+    "vps",
+    "dashboard",
+    "self-hosted",
+    "docker",
+    "docker-compose",
+    "server-management"
+  ],
+  "license": "MIT"
+}

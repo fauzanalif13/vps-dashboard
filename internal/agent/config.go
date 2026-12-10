@@ -61,21 +61,35 @@ type Config struct {
 }
 
 func defaultConfig() Config {
+	home := strings.TrimRight(os.Getenv("VD_HOME_DIR"), "/")
+	if home == "" {
+		home = "/home"
+	}
+	backup := os.Getenv("VD_BACKUP_DIR")
+	if backup == "" {
+		backup = path.Join(home, "backups", "vpsdash")
+	}
+	var protected []string
+	for _, p := range strings.Split(os.Getenv("VD_PROTECTED"), ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			protected = append(protected, p)
+		}
+	}
 	return Config{
 		ServerName: "VPS",
 		Roots: []Root{
-			{ID: "home", Name: "Home", Path: "/home/tamalanrea"},
+			{ID: "home", Name: "Home", Path: home},
 			{ID: "volumes", Name: "Docker volumes", Path: "/var/lib/docker/volumes", ReadOnly: true},
 			{ID: "letsencrypt", Name: "Sertifikat", Path: "/etc/letsencrypt", ReadOnly: true},
 		},
 		MaxEditBytes:   2 << 20,
 		MaxUploadBytes: 2 << 30,
-		Protected:      []string{"gateway_proxy", "tamalanrea_db", "pelayanan_db"},
+		Protected:      protected,
 		LogTail:        300,
 		DBServers:      map[string]DBServer{},
 		QueryTimeout:   30,
 		QueryMaxRows:   1000,
-		BackupDir:      "/home/tamalanrea/backups/vpsdash",
+		BackupDir:      backup,
 		MinFreeBytes:   2 << 30,
 	}
 }

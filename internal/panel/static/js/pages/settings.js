@@ -62,7 +62,7 @@ function general(el, ctx) {
       h('div', null, save)));
     el.append(section('Akses', null,
       h('p', { style: { margin: 0 } }, 'Dashboard hanya mendengar di ', h('code', null, '127.0.0.1'), ' VPS. Buka lewat SSH tunnel dari komputer Anda:'),
-      h('pre', { class: 'logs', style: { minHeight: 0, flex: 'none' } }, `ssh -N -L 8443:127.0.0.1:${location.port || 'PORT'} tamalanrea@IP-VPS\n# lalu buka http://localhost:8443`),
+      h('pre', { class: 'logs', style: { minHeight: 0, flex: 'none' } }, `ssh -N -L 8443:127.0.0.1:${location.port || 'PORT'} user@IP-VPS\n# lalu buka http://localhost:8443`),
       h('p', { class: 'hint', style: { margin: 0 } }, 'Mengubah cara akses (misalnya membuka ke publik) sengaja tidak bisa dari dashboard: lakukan lewat SSH di docker-compose.yml.')));
   });
 }
@@ -78,7 +78,7 @@ function files(el) {
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: r.readOnly, onchange: (e) => { r.readOnly = e.target.checked; } }), 'Baca-saja'),
       iconBtn('trash', 'Hapus folder ' + r.name, () => { roots.splice(i, 1); draw(); }, { sm: true }))) : empty('Belum ada folder'));
     draw();
-    const add = btn('Tambah folder', { icon: 'plus', sm: true, onclick: () => { roots.push({ id: '', name: '', path: '/home/tamalanrea/', readOnly: false }); draw(); list.lastChild.querySelector('input').focus(); } });
+    const add = btn('Tambah folder', { icon: 'plus', sm: true, onclick: () => { const base = (roots.find((x) => x.id === 'home')?.path || '/home').replace(/\/+$/, '') + '/'; roots.push({ id: '', name: '', path: base, readOnly: false }); draw(); list.lastChild.querySelector('input').focus(); } });
     const saveRoots = btn('Simpan folder', { kind: 'primary', icon: 'check', onclick: async () => {
       const used = new Set(roots.filter((r) => r.id).map((r) => r.id));
       for (const r of roots) {

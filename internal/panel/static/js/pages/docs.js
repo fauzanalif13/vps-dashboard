@@ -17,7 +17,7 @@ const SECTIONS = [
   {
     key: 'mulai', title: 'Mulai & peran', icon: 'user',
     body: [
-      p('Buka ', code('http://tamalanrea:24817'), ' dari perangkat yang terhubung ke Tailscale. Tidak ada port yang terbuka ke internet.'),
+      p('Buka ', code('http://nama-vps:24817'), ' dari perangkat yang terhubung ke Tailscale. Tidak ada port yang terbuka ke internet.'),
       p('Admin pertama dibuat dengan token setup yang tercetak di ', code('docker logs vpsdash_panel'), ' (atau file ', code('setup-token'), ' di volume panel). Setelah itu tambah pengguna di ', h('b', null, 'Pengaturan → Pengguna'), '.'),
       table(['Peran', 'Bisa'], [
         ['Viewer', 'Melihat Ringkasan, Docker, AI Router, Dokumentasi.'],
@@ -75,7 +75,7 @@ const SECTIONS = [
     key: 'files', title: 'File, Cleaning & Backup', icon: 'folder',
     body: [
       ul(
-        li(h('b', null, 'File'), ': Home (', code('/home/tamalanrea'), '), Docker volumes, dan Sertifikat. Dua yang terakhir hanya-baca.'),
+        li(h('b', null, 'File'), ': folder Home (diatur di Pengaturan), Docker volumes, dan Sertifikat. Dua yang terakhir hanya-baca.'),
         li('Operasi: buat, upload, unduh, ganti nama, salin, hapus, chmod, kompres/ekstrak, cari. Editor hingga 2 MB.'),
         li(h('b', null, 'Cleaning'), ': Docker (image/cache/container berhenti), cache apt/npm, trash, file sementara, log. Tidak ada yang dihapus tanpa konfirmasi.'),
         li(h('b', null, 'Backup'), ': jadwal harian/mingguan atau manual, untuk Postgres atau folder (tar.gz). Hasil bisa diunduh.'),
