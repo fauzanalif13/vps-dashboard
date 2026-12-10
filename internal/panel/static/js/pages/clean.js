@@ -66,6 +66,24 @@ export default function clean(el, ctx) {
         admin ? iconBtn('trash', 'Bersihkan ' + it.label, () => prune(it), { sm: true }) : h('span', { class: 'faint' }, 'admin')));
   }
 
+  function dockerRow(it) {
+    const action = admin ? iconBtn('trash', 'Bersihkan ' + it.label, () => prune(it), { sm: true }) : h('span', { class: 'faint' }, 'admin');
+    return h('tr', null,
+      h('td', null, h('div', { class: 'row', style: { gap: '9px' } }, icon('box', 17), h('span', { style: { fontWeight: 700 } }, it.label))),
+      h('td', { class: 'muted hide-sm', style: { fontSize: '12.5px', maxWidth: '360px' } }, it.desc),
+      h('td', { class: 'num' }, bytes(it.size)),
+      h('td', { class: 'num' }, it.count || 0),
+      h('td', { class: 'act' },
+        it.dangerous ? h('span', { class: 'badge warn', title: it.desc }, 'hati-hati') : null,
+        action));
+  }
+
+  function bigRow(f) {
+    return h('tr', null,
+      h('td', { class: 'mono', style: { fontSize: '12.5px', overflowWrap: 'anywhere' } }, f.path),
+      h('td', { class: 'num' }, bytes(f.size)));
+  }
+
   function render() {
     const d = data;
     const root = (d.disks || []).find((x) => x.mount === '/') || (d.disks || [])[0];
@@ -89,14 +107,7 @@ export default function clean(el, ctx) {
         : docker.length
           ? h('div', { class: 'tablewrap' }, h('table', { class: 't' },
             h('thead', null, h('tr', null, h('th', null, 'Kategori'), h('th', { class: 'hide-sm' }, 'Keterangan'), h('th', { class: 'num' }, 'Ukuran'), h('th', { class: 'num' }, 'Jumlah'), h('th', { class: 'act' }, ''))),
-            h('tbody', null, docker.map((it) => h('tr', null,
-              h('td', null, h('div', { class: 'row', style: { gap: '9px' } }, icon('box', 17), h('span', { style: { fontWeight: 700 } }, it.label))),
-              h('td', { class: 'muted hide-sm', style: { fontSize: '12.5px', maxWidth: '360px' } }, it.desc),
-              h('td', { class: 'num' }, bytes(it.size)),
-              h('td', { class: 'num' }, it.count || 0),
-              h('td', { class: 'act' },
-                it.dangerous ? h('span', { class: 'badge warn', title: it.desc }, 'hati-hati') : null,
-                admin ? iconBtn('trash', 'Bersihkan ' + it.label, () => prune(it), { sm: true }) : h('span', { class: 'faint' }, 'admin'))))))))
+            h('tbody', null, docker.map(dockerRow))))
           : h('p', { class: 'muted', style: { padding: '0 24px 18px', margin: 0 } }, 'Tidak ada yang bisa dibersihkan.'),
       h('p', { class: 'hint', style: { padding: '12px 24px 16px', margin: 0, borderTop: '1.5px solid var(--line-soft)' } },
         'Image dan cache build bisa ditarik ulang. Volume tak terpakai bisa berisi data: periksa dulu sebelum menghapus.'));
@@ -118,9 +129,7 @@ export default function clean(el, ctx) {
       big.length
         ? h('div', { class: 'tablewrap' }, h('table', { class: 't' },
           h('thead', null, h('tr', null, h('th', null, 'Berkas'), h('th', { class: 'num' }, 'Ukuran'))),
-          h('tbody', null, big.map((f) => h('tr', null,
-            h('td', { class: 'mono', style: { fontSize: '12.5px', overflowWrap: 'anywhere' } }, f.path),
-            h('td', { class: 'num' }, bytes(f.size))))))
+          h('tbody', null, big.map(bigRow))))
         : h('p', { class: 'muted', style: { padding: '0 24px 18px', margin: 0 } }, 'Tidak ada berkas di atas 20 MB di folder home.'),
       d.largestTruncated && h('p', { class: 'hint', style: { padding: '0 24px 16px', margin: 0 } }, 'Daftar ini mungkin belum lengkap: folder terlalu besar untuk dipindai semuanya.'));
   }
