@@ -313,16 +313,36 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .termkey:active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .termstatus { flex: none; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
 .termstatus.ok { color: var(--ok); } .termstatus.warn { color: var(--warn); } .termstatus.bad { color: var(--bad); }
-.doc { line-height: 1.7; }
-.doc h3 { margin: 18px 0 4px; font-size: 15px; }
-.doc p { margin: 8px 0 0; }
-.doc ul { margin: 8px 0 0; padding-left: 22px; }
-.doc li { margin: 5px 0; }
-.doc code { font: 500 12.5px var(--mono); background: var(--card2); padding: 1px 6px; border-radius: 6px; }
-.doc pre { margin: 10px 0 0; background: var(--card2); padding: 12px 14px; border-radius: 12px; overflow-x: auto; font: 400 12.5px/1.65 var(--mono); }
-.doc table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-.doc th, .doc td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line-soft); font-size: 13.5px; vertical-align: top; }
-.doc th { color: var(--muted); font-weight: 700; }
+/* ---------- Dokumentasi ---------- */
+.docquick { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 16px; }
+.docquick .card { margin: 0; }
+.docquick b { display: block; margin-bottom: 2px; }
+.docwrap { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 16px; }
+.docnav { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 4px; }
+.docnavbtn { text-align: left; padding: 9px 12px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font: 600 13px var(--sans); }
+.docnavbtn:hover { background: var(--hover); color: var(--ink); }
+.docnavbtn.on { background: var(--card2); color: var(--ink); }
+.docmain { min-width: 0; }
+.docsec { border: 1.5px solid var(--line-soft); border-radius: 16px; background: var(--card); margin-bottom: 10px; overflow: hidden; }
+.docsec > summary { display: flex; align-items: center; gap: 10px; padding: 14px 16px; cursor: pointer; list-style: none; }
+.docsec > summary::-webkit-details-marker { display: none; }
+.docsec > summary h2 { font-size: 16px; margin: 0; }
+.docchev { display: inline-flex; color: var(--muted); transition: transform .15s ease; }
+.docsec[open] .docchev { transform: rotate(180deg); }
+.docbody { padding: 0 16px 16px; line-height: 1.7; }
+.docbody p { margin: 6px 0 0; }
+.docbody ul { margin: 6px 0 0; padding-left: 20px; }
+.docbody li { margin: 4px 0; }
+.docbody code { font: 500 12.5px var(--mono); background: var(--card2); padding: 1px 6px; border-radius: 6px; }
+.docbody pre { margin: 10px 0 0; background: var(--card2); padding: 12px 14px; border-radius: 12px; overflow-x: auto; font: 400 12.5px/1.65 var(--mono); }
+.docbody table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+.docbody th, .docbody td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line-soft); font-size: 13px; vertical-align: top; }
+.docbody th { color: var(--muted); font-weight: 700; }
+@media (max-width: 800px) {
+  .docwrap { grid-template-columns: 1fr; }
+  .docnav { position: static; flex-direction: row; flex-wrap: wrap; gap: 6px; }
+  .docnavbtn { border: 1.5px solid var(--line); border-radius: 999px; padding: 6px 10px; font-size: 12px; }
+}
 .choose-list { display: flex; flex-direction: column; gap: 6px; max-height: 55vh; overflow-y: auto; margin-top: 12px; }
 .choose-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--card2); font: 600 13.5px var(--sans); }
 .choose-item:hover { background: var(--hover); }
