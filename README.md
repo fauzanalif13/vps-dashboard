@@ -18,6 +18,19 @@ npm install -g github:fauzanalif13/vps-dashboard
 vpsdash setup
 ```
 
+Jika `npm install -g` ditolak karena folder global npm (`/usr/local`) milik root, arahkan npm ke folder user **sekali saja** (jangan jalankan `sudo npm`, karena setup akan berjalan sebagai root):
+
+```sh
+npm config set --location=user prefix ~/.local
+npm install -g github:fauzanalif13/vps-dashboard
+```
+
+Pastikan `~/.local/bin` ada di `PATH` (umumnya sudah). Alternatif tanpa install permanen:
+
+```sh
+npx github:fauzanalif13/vps-dashboard setup
+```
+
 `vpsdash setup` akan bertanya (bisa juga non-interaktif, lihat bawah), lalu:
 
 1. menyalin file dashboard ke `~/vps-dashboard`,
