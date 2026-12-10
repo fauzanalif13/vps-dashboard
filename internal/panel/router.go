@@ -252,6 +252,13 @@ func groupRouterModels(ms []routerModel) []routerProvider {
 }
 
 func (s *Server) handleRouterModels(w http.ResponseWriter, r *http.Request) error {
+	force := r.URL.Query().Get("refresh") == "1"
+	if force {
+		// The Reload button on the Terminal page asks for fresh data.
+		s.routerMu.Lock()
+		s.routerC = nil
+		s.routerMu.Unlock()
+	}
 	cred, err := s.routerCredentials(r)
 	if err != nil {
 		return errf(502, "agent: "+err.Error())
@@ -265,7 +272,7 @@ func (s *Server) handleRouterModels(w http.ResponseWriter, r *http.Request) erro
 	// read fresh each time so a just-saved choice shows up on reload.
 	s.modelsMu.Lock()
 	cached := s.modelsVal
-	hit := cached != nil && s.modelsKey == cred.Key && time.Since(s.modelsAt) < time.Minute
+	hit := !force && cached != nil && s.modelsKey == cred.Key && time.Since(s.modelsAt) < time.Minute
 	s.modelsMu.Unlock()
 
 	var resp map[string]any

@@ -64,6 +64,7 @@ export default function terminal(el, ctx) {
   let stopped = false, info = null, sessions = [], current = null, ws = null, term = null, fit = null, ro = null, sink = null;
   let retryT = null, pollT = null, modelT = null, retries = 0, exited = false, lastSig = '', fitRaf = 0;
   let lastCols = 0, lastRows = 0;
+  let lastBoxW = 0, lastBoxH = 0;
   let dragId = null, body = null;
   let vertical = false, order = [];
   let routerModels = [], modelPickValue = '', pendingCmd = null;
@@ -95,6 +96,8 @@ export default function terminal(el, ctx) {
   const modelText = h('span', null, 'Model: default');
   const provBtn = h('button', { class: 'termkey', type: 'button', title: 'Pilih provider', onclick: () => pickProvider() }, provText);
   const modelBtn = h('button', { class: 'termkey', type: 'button', title: 'Pilih model — memilih model langsung membuka tab Claude Code baru', onclick: () => pickModel() }, modelText);
+  const reloadBtn = iconBtn('refresh', 'Muat ulang daftar provider/model dari OmniRoute (tanpa reload halaman)', () => reloadRouter(), { sm: true });
+  const saveModelBtn = btn('Simpan model', { icon: 'check', sm: true, onclick: () => saveGlobalModel() });
   const startBtn = btn('Mulai Claude', { kind: 'primary', icon: 'play', sm: true, onclick: () => startClaude() });
   startBtn.style.display = 'none';
 
@@ -120,7 +123,7 @@ export default function terminal(el, ctx) {
   // connection status, and the few utility actions. The on-screen keyboard
   // keys live in their own row and are hidden on desktop by default.
   const topbar = h('div', { class: 'termtop' },
-    provBtn, modelBtn, startBtn,
+    reloadBtn, provBtn, modelBtn, saveModelBtn, startBtn,
     h('span', { class: 'spacer' }), modelBadge, status,
     iconBtn('upload', 'Upload gambar ke VPS & ketik path-nya', () => { if (!current) return toast('Buka sesi dulu.', true); fileIn.click(); }, { sm: true }),
     iconBtn('grid', 'Susunan tab: vertikal (samping) / horizontal (atas)', () => setVertical(!vertical), { sm: true }),
@@ -151,6 +154,39 @@ export default function terminal(el, ctx) {
   function startClaude() {
     toast(modelPickValue ? 'Membuka Claude Code dengan ' + bareId(modelPickValue) + '…' : 'Membuka Claude Code (default)…');
     create('claude');
+  }
+
+  // Reload only the provider/model data, not the whole page.
+  async function reloadRouter() {
+    reloadBtn.disabled = true;
+    try {
+      const ok = await loadModels(true);
+      if (ok) {
+        await loadUsageStatus();
+        toast('Daftar provider/model dimuat ulang dari OmniRoute.');
+      } else {
+        toast('Gagal memuat ulang daftar model.', true);
+      }
+    } finally {
+      reloadBtn.disabled = false;
+    }
+  }
+
+  // Write the chosen model as the global default (same setting as AI Router).
+  async function saveGlobalModel() {
+    if (!modelPickValue) return toast('Pilih Provider → Model dulu.', true);
+    const label = modelPickValue === 'auto' ? 'auto (router memilih)' : modelPickValue;
+    const ok = await confirmDialog({
+      title: 'Jadikan model default?',
+      text: `Semua sesi Claude Code baru di VPS ini akan memakai ${label}. Sesi yang sedang berjalan tidak berubah.`,
+      ok: 'Simpan',
+    });
+    if (!ok) return;
+    try {
+      await act('router.model.set', { model: modelPickValue });
+      currentModel = modelPickValue;
+      toast('Model default disimpan: ' + label + '.');
+    } catch (e) { fail(e); }
   }
 
   // ---------- model for the next Claude tab ----------
@@ -238,9 +274,9 @@ export default function terminal(el, ctx) {
         create('claude');
       } });
   }
-  async function loadModels() {
+  async function loadModels(force) {
     try {
-      const r = await api('/api/router/models');
+      const r = await api('/api/router/models' + (force ? '?refresh=1' : ''));
       routerModels = r.providers || [];
       modelCtx = r.contexts || {};
       if (!modelCtx.auto) modelCtx.auto = 1048576; // auto combo: 1m window, no warning
@@ -252,11 +288,13 @@ export default function terminal(el, ctx) {
       }
       selectedProvider = providerOfModel(modelPickValue || currentModel);
       renderModelBtns();
+      return true;
     } catch (e) {
       routerModels = [];
       modelCtx = {};
       renderModelBtns();
       provBtn.title = 'Daftar provider tidak tersedia: ' + e.message;
+      return false;
     }
   }
 
@@ -607,7 +645,14 @@ export default function terminal(el, ctx) {
   box.addEventListener('dragleave', (e) => { if (!box.contains(e.relatedTarget)) dropHint.hidden = true; });
   box.addEventListener('drop', (e) => { e.preventDefault(); dropHint.hidden = true; if (e.dataTransfer.files.length) sendFiles([...e.dataTransfer.files]); });
 
-  function doFit() { try { fit?.fit(); } catch { /* not visible yet */ } }
+  function doFit() {
+    // Only fit when the box really changed; fitting on every observer tick
+    // made xterm clear and redraw the screen repeatedly (flicker).
+    if (!box.clientWidth || !box.clientHeight) return;
+    if (term && box.clientWidth === lastBoxW && box.clientHeight === lastBoxH) return;
+    lastBoxW = box.clientWidth; lastBoxH = box.clientHeight;
+    try { fit?.fit(); term?.refresh(0, Math.max(0, term.rows - 1)); } catch { /* not visible yet */ }
+  }
   function scheduleFit() { if (fitRaf) return; fitRaf = requestAnimationFrame(() => { fitRaf = 0; doFit(); }); }
 
   // ---------- start ----------

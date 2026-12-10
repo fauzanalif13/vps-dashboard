@@ -48,6 +48,8 @@ const SECTIONS = [
       ul(
         li('Klik Provider → pilih Claude, DeepSeek, Gemini, atau Otomatis. Hanya provider yang punya API key yang muncul.'),
         li('Klik Model → pilih model provider itu. Ada petunjuk “terakhir OK / HTTP …” dari request terakhir.'),
+        li('Tombol reload di kiri Provider memuat ulang daftar dari OmniRoute tanpa reload halaman.'),
+        li('Tombol ', h('b', null, 'Simpan model'), ' di kanan Model menjadikan pilihan sebagai default semua sesi Claude Code baru (sama dengan Simpan di AI Router).'),
         li('Memilih model langsung membuka tab baru (', code('claude --model'), '). Tombol ', h('b', null, 'Mulai Claude'), ' membuka tab dengan pilihan saat ini.'),
         li(h('b', null, 'Default'), ' mengikuti setelan global. ', h('b', null, 'Otomatis'), ' membiarkan router memilih/beralih sendiri.'),
         li('Sesi yang sedang berjalan tidak berubah (proses Claude tidak bisa ganti model dari luar). Cara pasti: buka tab baru dengan tombol ', h('b', null, 'Mulai Claude'), '. Di dalam Claude Code, ', code('/model'), ' kadang juga bisa dipakai.'),
@@ -164,7 +166,7 @@ export default function docs(el) {
     h('p', { class: 'sub' }, 'Klik bagian untuk membuka. Alur yang paling sering dipakai ada di tiga kartu bawah ini.'),
     h('div', { class: 'docquick' },
       quick('1', 'Claude dengan model tertentu', 'Terminal → Provider → Model → Claude Code.'),
-      quick('2', 'Ganti model semua sesi baru', 'AI Router → Provider/Model → Simpan model.'),
+      quick('2', 'Ganti model semua sesi baru', 'AI Router atau Terminal → pilih model → Simpan model.'),
       quick('3', 'Lihat pemakaian', 'AI Router → Pemakaian AI → pilih 24 jam / 7 / 30 hari.')),
     h('div', { class: 'docwrap' }, nav, main));
 }
