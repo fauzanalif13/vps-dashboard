@@ -1,0 +1,227 @@
+package panel
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"sort"
+	"strings"
+	"time"
+
+	"vpsdash/internal/wire"
+)
+
+// The AI Router page shows the providers and models OmniRoute knows about, so
+// the dashboard does not need the OmniRoute UI just to pick a model. The list
+// comes from the router's own /v1/models (the same list Claude Code sees); the
+// router key is fetched from the agent and never sent to the browser.
+
+type routerModel struct {
+	ID    string `json:"id"`
+	Owner string `json:"owned_by"`
+}
+
+type routerProvider struct {
+	ID     string   `json:"id"`
+	Models []string `json:"models"`
+}
+
+type routerCred struct {
+	Key   string
+	Model string
+}
+
+// routerCredentials reads Claude Code's router key through the agent. It is
+// cached for a few minutes so opening the page repeatedly does not keep
+// reading (and auditing) the settings file.
+func (s *Server) routerCredentials(r *http.Request) (*routerCred, error) {
+	s.routerMu.Lock()
+	defer s.routerMu.Unlock()
+	if s.routerC != nil && time.Since(s.routerAt) < 5*time.Minute {
+		return s.routerC, nil
+	}
+	data, err := s.agentAction(r, "router.creds", nil)
+	if err != nil {
+		return nil, err
+	}
+	var v struct {
+		Key   string `json:"key"`
+		Model string `json:"model"`
+	}
+	if err := json.Unmarshal(data, &v); err != nil {
+		return nil, err
+	}
+	s.routerC = &routerCred{Key: v.Key, Model: v.Model}
+	s.routerAt = time.Now()
+	return s.routerC, nil
+}
+
+// agentAction calls one agent action as the caller, the same way handleAgent
+// does, and unwraps the {"data": ...} envelope.
+func (s *Server) agentAction(r *http.Request, action string, in any) (json.RawMessage, error) {
+	var body io.Reader = http.NoBody
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return nil, err
+		}
+		body = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, wire.AgentBase+action, body)
+	if err != nil {
+		return nil, err
+	}
+	u := userOf(r)
+	req.Header.Set(wire.HActor, u.Username)
+	req.Header.Set(wire.HRole, u.Role)
+	req.Header.Set(wire.HIP, clientIP(r))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := s.agent.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	if err != nil {
+		return nil, err
+	}
+	var env struct {
+		Data  json.RawMessage `json:"data"`
+		Error string          `json:"error"`
+	}
+	if err := json.Unmarshal(b, &env); err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		if env.Error != "" {
+			return nil, fmt.Errorf("%s", env.Error)
+		}
+		return nil, fmt.Errorf("agent HTTP %d", resp.StatusCode)
+	}
+	return env.Data, nil
+}
+
+// routerBases: the panel joins the ai-router network, so the router is reached
+// by container name. Only one of the two is usually running.
+func routerBases() []string {
+	if v := strings.TrimSpace(os.Getenv("VD_ROUTER_URLS")); v != "" {
+		var out []string
+		for _, p := range strings.Split(v, ",") {
+			if p = strings.TrimSpace(p); p != "" {
+				out = append(out, strings.TrimRight(p, "/"))
+			}
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	return []string{"http://omniroute:20128", "http://9router:20128"}
+}
+
+func fetchRouterModels(key string) ([]routerModel, error) {
+	cl := &http.Client{Timeout: 12 * time.Second}
+	var last error
+	for _, base := range routerBases() {
+		req, err := http.NewRequest(http.MethodGet, base+"/v1/models", nil)
+		if err != nil {
+			last = err
+			continue
+		}
+		req.Header.Set("Authorization", "Bearer "+key)
+		resp, err := cl.Do(req)
+		if err != nil {
+			last = err
+			continue
+		}
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			last = fmt.Errorf("router %s menjawab HTTP %d", base, resp.StatusCode)
+			continue
+		}
+		var d struct {
+			Data []routerModel `json:"data"`
+		}
+		if err := json.Unmarshal(b, &d); err != nil {
+			last = err
+			continue
+		}
+		return d.Data, nil
+	}
+	if last == nil {
+		last = fmt.Errorf("router tidak terjangkau")
+	}
+	return nil, last
+}
+
+func prefixOf(id string) string {
+	if i := strings.IndexByte(id, '/'); i > 0 {
+		return id[:i]
+	}
+	return ""
+}
+
+// groupRouterModels builds one entry per provider, with each model listed once
+// even when OmniRoute exposes it under more than one prefix (e.g. cc/ and
+// claude/). The canonical prefix, when present, is the id kept.
+func groupRouterModels(ms []routerModel) []routerProvider {
+	byProv := map[string]map[string]string{} // provider -> bare model -> id
+	for _, m := range ms {
+		prov := m.Owner
+		if prov == "" {
+			prov = prefixOf(m.ID)
+		}
+		if prov == "" {
+			prov = "lain"
+		}
+		if prov == "combo" {
+			prov = "auto"
+		}
+		bare := m.ID
+		if i := strings.IndexByte(m.ID, '/'); i >= 0 {
+			bare = m.ID[i+1:]
+		}
+		if byProv[prov] == nil {
+			byProv[prov] = map[string]string{}
+		}
+		canonical := prov + "/" + bare
+		if cur, ok := byProv[prov][bare]; !ok || (m.ID == canonical && cur != canonical) {
+			byProv[prov][bare] = m.ID
+		}
+	}
+	out := make([]routerProvider, 0, len(byProv))
+	for p, models := range byProv {
+		ids := make([]string, 0, len(models))
+		for _, id := range models {
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+		out = append(out, routerProvider{ID: p, Models: ids})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if (out[i].ID == "auto") != (out[j].ID == "auto") {
+			return out[i].ID == "auto"
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out
+}
+
+func (s *Server) handleRouterModels(w http.ResponseWriter, r *http.Request) error {
+	cred, err := s.routerCredentials(r)
+	if err != nil {
+		return errf(502, "agent: "+err.Error())
+	}
+	if cred.Key == "" {
+		return errf(502, "API key Claude Code tidak ditemukan di settings.json")
+	}
+	models, err := fetchRouterModels(cred.Key)
+	if err != nil {
+		return errf(502, err.Error())
+	}
+	writeJSON(w, 200, map[string]any{"providers": groupRouterModels(models), "current": cred.Model, "count": len(models)})
+	return nil
+}

@@ -82,6 +82,9 @@ services:
       # Folder holding the terminal service's socket (absolute path in .env,
       # created by deploy/term/install.sh). Unset: Terminal page is off.
       - ${VD_TERM_DIR:-term-off}:/run/vpsdash-term:ro
+    # Same network as the AI router, so the AI Router page can read its
+    # /v1/models and show providers/models without opening the router UI.
+    networks: [default, ai-router]
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

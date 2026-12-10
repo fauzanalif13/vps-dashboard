@@ -638,7 +638,11 @@ func (a *Agent) registerSystem() {
 			for _, x := range ctrs {
 				if s, ok := stats.m[x.ID]; ok && x.State == "running" {
 					item := map[string]any{"name": ctrName(x), "cpu": s.CPU, "mem": s.Mem}
-					if s.MemLimit > 0 && s.MemLimit < mem.Total {
+					if lim, ok := stats.limits[x.ID]; ok {
+						if lim.Mem > 0 {
+							item["memLimit"] = lim.Mem
+						}
+					} else if s.MemLimit > 0 && s.MemLimit < mem.Total {
 						item["memLimit"] = s.MemLimit
 					}
 					top = append(top, item)
