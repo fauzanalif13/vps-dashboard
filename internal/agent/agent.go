@@ -148,6 +148,7 @@ func Run(opt Options) error {
 	a.registerBackups()
 	a.registerSettings()
 	a.registerClean()
+	a.registerRouter()
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()

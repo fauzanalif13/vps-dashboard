@@ -1,4 +1,4 @@
-import { h, clear, icon, iconBtn, btn, api, toast, fail, empty, loading, confirmDialog, bytes, ApiError } from '../ui.js';
+import { h, clear, icon, iconBtn, btn, api, act, toast, fail, empty, loading, confirmDialog, bytes, ApiError } from '../ui.js';
 
 // Terminal: a real shell on the VPS (as the login user), the same as over
 // SSH, so Claude Code runs here too. Sessions keep running when the page is
@@ -62,8 +62,12 @@ async function upload(file) {
 
 export default function terminal(el, ctx) {
   let stopped = false, info = null, sessions = [], current = null, ws = null, term = null, fit = null, ro = null, sink = null;
-  let retryT = null, pollT = null, retries = 0, exited = false, lastSig = '', fitRaf = 0;
+  let retryT = null, pollT = null, modelT = null, retries = 0, exited = false, lastSig = '', fitRaf = 0;
   let lastCols = 0, lastRows = 0;
+  let dragId = null, body = null;
+  let vertical = false, order = [];
+  try { vertical = localStorage.getItem('vd.term.layout') === 'vertical'; } catch { /* private mode */ }
+  try { order = JSON.parse(localStorage.getItem('vd.term.order') || '[]') || []; } catch { order = []; }
 
   const tabs = h('div', { class: 'termtabs', role: 'tablist', 'aria-label': 'Sesi terminal' });
   const status = h('span', { class: 'termstatus' });
@@ -73,6 +77,9 @@ export default function terminal(el, ctx) {
   const fileIn = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: () => { const f = [...fileIn.files]; fileIn.value = ''; if (f.length) sendFiles(f); } });
   const card = h('div', { class: 'card flat termcard' });
   const chip = h('span', { class: 'chip' }, h('span', { class: 'dot' }), 'Memeriksa…');
+  // The model OmniRoute actually routed the newest request to. Claude Code
+  // itself only sees "auto", so this is read from the router's call log.
+  const modelBadge = h('span', { class: 'termmodel', title: 'Model yang benar-benar dipakai router' }, '');
 
   el.append(
     h('div', { class: 'head' }, h('h1', { class: 'display md' }, 'Termi', h('em', null, 'nal.')), h('div', { class: 'chips' }, chip)),
@@ -91,11 +98,56 @@ export default function terminal(el, ctx) {
     key('↑', arrow('A'), 'Atas'), key('↓', arrow('B'), 'Bawah'), key('←', arrow('D'), 'Kiri'), key('→', arrow('C'), 'Kanan'), key('⏎', '\r', 'Enter'),
     h('button', { class: 'termkey', type: 'button', title: 'Salin teks yang dipilih (Cmd/Ctrl+C)', onmousedown: (e) => e.preventDefault(), onclick: copySelection }, 'Salin'),
     h('button', { class: 'termkey', type: 'button', title: 'Tempel dari clipboard', onmousedown: (e) => e.preventDefault(), onclick: pasteClipboard }, 'Tempel'),
-    h('span', { class: 'spacer' }), status,
+    h('span', { class: 'spacer' }), modelBadge, status,
     iconBtn('upload', 'Upload gambar ke VPS & ketik path-nya', () => { if (!current) return toast('Buka sesi dulu.', true); fileIn.click(); }, { sm: true }),
+    iconBtn('grid', 'Susunan tab: vertikal (samping) / horizontal (atas)', () => setVertical(!vertical), { sm: true }),
     iconBtn('sidebar', 'Layar penuh', () => { card.classList.toggle('termfull'); setTimeout(doFit, 50); term?.focus(); }, { sm: true }));
 
   function setStatus(text, kind = '') { status.textContent = text; status.className = 'termstatus ' + kind; }
+
+  function setVertical(v) {
+    vertical = v;
+    body?.classList.toggle('vertical', v);
+    try { localStorage.setItem('vd.term.layout', v ? 'vertical' : 'horizontal'); } catch { /* private mode */ }
+    scheduleFit();
+  }
+
+  // ---------- real model badge ----------
+  // Claude Code asks the router for "auto"; the router's call log has the
+  // model it actually chose. Poll it while the page is open.
+  const agoText = (ms) => {
+    const s = Math.max(0, Math.round((Number(ms) || 0) / 1000));
+    if (s < 2) return 'baru saja';
+    if (s < 60) return s + 's lalu';
+    if (s < 3600) return Math.round(s / 60) + 'm lalu';
+    return Math.round(s / 3600) + 'j lalu';
+  };
+
+  async function pollModel() {
+    if (document.visibilityState !== 'visible') return;
+    try {
+      const r = await act('router.last');
+      if (!r || !r.found) {
+        modelBadge.textContent = 'router: –';
+        modelBadge.title = 'Belum ada catatan request dari router.';
+        return;
+      }
+      const name = r.model || r.requestedModel || '?';
+      modelBadge.textContent = (r.combo === 'auto' ? 'auto → ' : '') + name +
+        (r.provider ? ' · ' + r.provider : '') + (r.ageMs != null ? ' · ' + agoText(r.ageMs) : '');
+      const tok = r.tokens || {};
+      modelBadge.title = [
+        'Model: ' + (r.requestedModel || name) + (r.provider ? ' (' + r.provider + ')' : ''),
+        r.account ? 'Akun: ' + r.account : '',
+        'Status: ' + (r.status ?? '?') + ' · ' + (r.durationMs ?? '?') + ' ms',
+        'Token: masuk ' + (tok.in ?? '?') + ', keluar ' + (tok.out ?? '?') + ', cache ' + (tok.cacheRead ?? 0),
+        r.timestamp ? 'Waktu: ' + r.timestamp : '',
+      ].filter(Boolean).join('\n');
+    } catch {
+      // Router down or no permission: keep the terminal usable, hide the badge.
+      modelBadge.textContent = '';
+    }
+  }
 
   function send(data) {
     if (ws && ws.readyState === 1) ws.send(typeof data === 'string' ? enc.encode(data) : data);
@@ -145,12 +197,43 @@ export default function terminal(el, ctx) {
   // ---------- sessions ----------
   const sessionSig = (list) => list.map((s) => s.id + ':' + (s.alive ? 1 : 0) + ':' + s.title).join('|');
 
+  // Tab order is a browser-like convenience kept in this browser. Sessions the
+  // server knows about but the saved order does not keep their server order,
+  // after the ones that are ranked.
+  function applyOrder() {
+    if (!order.length) return;
+    const rank = new Map(order.map((id, i) => [id, i]));
+    sessions.sort((a, b) => {
+      const ra = rank.has(a.id) ? rank.get(a.id) : Number.MAX_SAFE_INTEGER;
+      const rb = rank.has(b.id) ? rank.get(b.id) : Number.MAX_SAFE_INTEGER;
+      return ra - rb;
+    });
+  }
+
+  function saveOrder() {
+    order = sessions.map((s) => s.id);
+    try { localStorage.setItem('vd.term.order', JSON.stringify(order)); } catch { /* private mode */ }
+  }
+
+  function moveTab(fromId, toId) {
+    if (!fromId || !toId || fromId === toId) return;
+    const ids = sessions.map((s) => s.id);
+    const from = ids.indexOf(fromId), to = ids.indexOf(toId);
+    if (from < 0 || to < 0) return;
+    ids.splice(to, 0, ids.splice(from, 1)[0]);
+    order = ids;
+    try { localStorage.setItem('vd.term.order', JSON.stringify(order)); } catch { /* private mode */ }
+    applyOrder();
+    drawTabs();
+  }
+
   async function refresh() {
     try {
       const r = await api('/api/term/sessions');
       const next = r.sessions || [];
       const sig = sessionSig(next);
       sessions = next;
+      applyOrder();
       // Only rebuild the tab strip when something actually changed, so the
       // periodic check does not touch the DOM while the shell is being used.
       if (sig !== lastSig) { lastSig = sig; drawTabs(); }
@@ -159,8 +242,22 @@ export default function terminal(el, ctx) {
   }
 
   function drawTabs() {
-    clear(tabs, sessions.map((s) => h('div', { class: 'termtab' + (s.id === current ? ' on' : ''), role: 'tab', 'aria-selected': String(s.id === current) },
-      h('button', { type: 'button', class: 'termtab-main', title: `${s.title} · dibuka ${new Date(s.started).toLocaleString('id-ID')} oleh ${s.actor || '?'}`, onclick: () => { if (s.id !== current) connect(s.id); else term?.focus(); } },
+    clear(tabs, sessions.map((s) => h('div', {
+      class: 'termtab' + (s.id === current ? ' on' : ''), role: 'tab', 'aria-selected': String(s.id === current),
+      draggable: 'true',
+      ondragstart: (e) => {
+        dragId = s.id;
+        e.dataTransfer.effectAllowed = 'move';
+        try { e.dataTransfer.setData('text/plain', s.id); } catch { /* older browsers */ }
+      },
+      ondragover: (e) => { if (dragId && dragId !== s.id) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } },
+      ondrop: (e) => { e.preventDefault(); moveTab(dragId, s.id); dragId = null; },
+      ondragend: () => { dragId = null; },
+      // Browser-like: middle click closes the tab.
+      onmousedown: (e) => { if (e.button === 1) e.preventDefault(); },
+      onauxclick: (e) => { if (e.button === 1) { e.preventDefault(); kill(s); } },
+    },
+      h('button', { type: 'button', class: 'termtab-main', title: `${s.title} · dibuka ${new Date(s.started).toLocaleString('id-ID')} oleh ${s.actor || '?'} · tarik untuk mengurutkan`, onclick: () => { if (s.id !== current) connect(s.id); else term?.focus(); } },
         h('span', { class: 'dot ' + (s.alive ? 'ok' : '') }), icon(s.kind === 'claude' ? 'shield' : 'terminal', 15), h('span', { class: 'ellipsis' }, s.title)),
       h('button', { type: 'button', class: 'termtab-x', title: s.alive ? 'Hentikan & tutup sesi' : 'Tutup', 'aria-label': 'Tutup ' + s.title, onclick: () => kill(s) }, icon('close', 13)))),
     h('button', { type: 'button', class: 'termtab add', title: 'Shell baru', onclick: () => create('shell') }, icon('plus', 15), 'Shell'),
@@ -328,7 +425,8 @@ export default function terminal(el, ctx) {
     if (stopped) return;
     clear(chip, h('span', { class: 'dot ok' }), info.user + ' @ VPS');
     chip.title = 'Shell: ' + info.shell + ' · upload ke ' + info.uploadDir;
-    clear(card, h('div', { class: 'cardhead termhead' }, tabs), box, keybar);
+    body = h('div', { class: 'termbody' + (vertical ? ' vertical' : '') }, tabs, box);
+    clear(card, body, keybar);
     let X;
     try { X = await loadXterm(); } catch (e) { clear(card, empty('Gagal memuat terminal', e.message)); return; }
     if (stopped) return;
@@ -355,12 +453,15 @@ export default function terminal(el, ctx) {
     if (stopped) return;
     pickDefault();
     pollT = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 12000);
+    pollModel();
+    modelT = setInterval(pollModel, 5000);
   }
   start();
 
   return () => {
     stopped = true;
     clearInterval(pollT);
+    clearInterval(modelT);
     if (fitRaf) cancelAnimationFrame(fitRaf);
     document.removeEventListener('visibilitychange', onVisible);
     disconnect();
