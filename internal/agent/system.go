@@ -606,6 +606,22 @@ func (a *Agent) hostInfo() map[string]any {
 	}
 }
 
+// containerProblem reports whether a container needs attention. A clean stop
+// (exit 0) is not a problem: for example, only one AI router runs at a time.
+func containerProblem(x apiContainer) bool {
+	if x.State == "dead" || x.State == "restarting" {
+		return true
+	}
+	st := strings.ToLower(x.Status)
+	if strings.Contains(st, "unhealthy") || strings.Contains(st, "restarting") {
+		return true
+	}
+	if x.State == "exited" {
+		return !strings.Contains(x.Status, "Exited (0)")
+	}
+	return false
+}
+
 func (a *Agent) registerSystem() {
 	a.register(
 		&Action{Name: "agent.ping", Min: wire.RoleNone, Method: "GET", Run: func(c *Call, p json.RawMessage) (any, error) {
@@ -626,7 +642,7 @@ func (a *Agent) registerSystem() {
 				if x.State == "running" {
 					running = append(running, x.ID)
 				}
-				if x.State != "running" || strings.Contains(x.Status, "unhealthy") || strings.Contains(x.Status, "Restarting") {
+				if containerProblem(x) {
 					problems = append(problems, map[string]string{"name": ctrName(x), "state": x.State, "status": x.Status})
 				}
 			}

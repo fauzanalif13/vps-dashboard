@@ -1,4 +1,4 @@
-import { h, clear, icon, btn, iconBtn, act, poll, bytes, pct, empty, loading, toast, fail, confirmDialog, can } from '../ui.js';
+import { h, clear, icon, btn, iconBtn, act, poll, api, bytes, pct, empty, loading, toast, fail, confirmDialog, can } from '../ui.js';
 import { openDrawer } from './docker.js';
 
 // ~/ai-router (compose project ai-router): 9router and OmniRoute share
@@ -39,6 +39,7 @@ function copyRow(label, value) {
 
 export default function airouter(el, ctx) {
   const canOp = can(ctx.user, 'operator');
+  const canAdmin = can(ctx.user, 'admin');
   const base = `http://${routerHost()}:${PORT}`;
   const tbody = h('tbody');
   const summary = h('span', { class: 'muted' });
@@ -47,6 +48,128 @@ export default function airouter(el, ctx) {
   let list = null;
   let busy = false;
 
+  // ---------- model picker ----------
+  let providers = [], currentModel = '', usageDays = 7;
+  const modelNow = h('span', { class: 'muted' }, 'Memuat…');
+  const modelsNote = h('span', { class: 'muted', style: { fontSize: '13px' } });
+  const provSel = h('select', { class: 'field', style: { minWidth: '150px' }, onchange: () => fillModels() });
+  const modelSel = h('select', { class: 'field', style: { minWidth: '230px', flex: '1 1 230px' } });
+  const saveModelBtn = btn('Simpan model', { kind: 'primary', icon: 'check', sm: true, onclick: () => saveModel() });
+  const usageHead = h('span', { class: 'muted' });
+  const usageBody = h('tbody');
+  const daysSel = h('select', { class: 'field sm', style: { width: '130px' }, onchange: () => { usageDays = +daysSel.value; loadUsage(); } },
+    h('option', { value: '1' }, '24 jam'), h('option', { value: '7', selected: true }, '7 hari'), h('option', { value: '30' }, '30 hari'));
+
+  const providerLabel = (id) => ({ auto: 'Otomatis', claude: 'Claude', deepseek: 'DeepSeek', gemini: 'Gemini',
+    'codex-app-server': 'Codex', aihorde: 'AI Horde', 'cloudflare-playground': 'Cloudflare', 'duckduckgo-web': 'DuckDuckGo' }[id] || id);
+
+  const tok = (n) => {
+    n = Number(n) || 0;
+    if (n >= 1e9) return (n / 1e9).toFixed(1) + 'M';
+    if (n >= 1e6) return (n / 1e6).toFixed(1) + 'jt';
+    if (n >= 1e3) return (n / 1e3).toFixed(1) + 'rb';
+    return String(n);
+  };
+  const ago = (iso) => {
+    if (!iso) return '–';
+    const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+    if (s < 60) return s + 's lalu';
+    if (s < 3600) return Math.round(s / 60) + 'm lalu';
+    if (s < 86400) return Math.round(s / 3600) + 'j lalu';
+    return Math.round(s / 86400) + 'h lalu';
+  };
+
+  function providerOfModel(id) {
+    if (id === 'auto') return 'auto';
+    const p = providers.find((x) => x.models.includes(id));
+    if (p) return p.id;
+    const pre = id.split('/')[0];
+    return providers.some((x) => x.id === pre) ? pre : (providers[0] ? providers[0].id : 'auto');
+  }
+
+  function fillProviders() {
+    if (!providers.length) {
+      clear(provSel, h('option', { value: '' }, '— tidak tersedia —'));
+      clear(modelSel, h('option', { value: '' }, '—'));
+      return;
+    }
+    const want = providerOfModel(currentModel);
+    clear(provSel, providers.map((p) => h('option', { value: p.id, selected: p.id === want }, providerLabel(p.id) + ' (' + p.models.length + ')')));
+    fillModels(currentModel);
+  }
+
+  function fillModels(select) {
+    const p = providers.find((x) => x.id === provSel.value);
+    const models = p ? p.models.slice() : [];
+    if (provSel.value === 'auto' && !models.includes('auto')) models.unshift('auto');
+    clear(modelSel, models.map((id) => {
+      const bare = id.includes('/') ? id.slice(id.indexOf('/') + 1) : id;
+      const label = id === 'auto' ? 'auto — router memilih' : bare;
+      return h('option', { value: id, selected: id === (select || currentModel) }, label);
+    }));
+    if (!models.length) clear(modelSel, h('option', { value: '' }, '—'));
+  }
+
+  async function loadModel() {
+    if (!canAdmin) return;
+    try {
+      const r = await api('/api/router/models');
+      providers = r.providers || [];
+      currentModel = r.current || '';
+      modelsNote.textContent = providers.length + ' provider · ' + (r.count || 0) + ' model dari OmniRoute';
+      fillProviders();
+      modelNow.textContent = currentModel ? 'Sekarang: ' + (currentModel === 'auto' ? 'auto (router memilih)' : currentModel) : 'Belum diset';
+    } catch (e) {
+      providers = [];
+      clear(provSel, h('option', { value: '' }, '—'));
+      clear(modelSel, h('option', { value: '' }, '—'));
+      modelNow.textContent = 'Tidak bisa memuat daftar model';
+      modelsNote.textContent = e.message;
+    }
+    try {
+      const last = await act('router.last');
+      modelNow.textContent += last && last.found && last.model ? ' · terakhir dipakai: ' + last.model : '';
+    } catch { /* optional */ }
+  }
+
+  async function saveModel() {
+    const value = modelSel.value;
+    if (!value) return;
+    const label = value === 'auto' ? 'auto (router memilih)' : value;
+    const ok = await confirmDialog({ title: 'Pakai model ini?', text: `Claude Code di VPS ini akan memakai ${label} untuk sesi baru. Sesi yang sedang berjalan tidak berubah.`, ok: 'Simpan' });
+    if (!ok) return;
+    try {
+      await act('router.model.set', { model: value });
+      currentModel = value;
+      modelNow.textContent = 'Sekarang: ' + label;
+      toast('Model disimpan. Berlaku untuk sesi Claude Code baru.');
+    } catch (e) { fail(e); }
+  }
+
+  async function loadUsage() {
+    try {
+      const u = await act('router.usage', { days: usageDays });
+      usageHead.textContent = `${u.requests || 0} permintaan · masuk ${tok(u.in)} · keluar ${tok(u.out)} · cache ${tok(u.cacheRead)}`;
+      const rows = u.rows || [];
+      if (!rows.length) {
+        clear(usageBody, h('tr', null, h('td', { colspan: 8 }, empty('Belum ada pemakaian', 'Tidak ada request router pada rentang ini.'))));
+        return;
+      }
+      clear(usageBody, rows.map((r) => h('tr', null,
+        h('td', null, h('span', { class: 'badge' }, providerLabel(r.provider))),
+        h('td', { class: 'mono' }, r.model),
+        h('td', { class: 'num' }, String(r.requests)),
+        h('td', { class: 'num' }, tok(r.in)),
+        h('td', { class: 'num' }, tok(r.out)),
+        h('td', { class: 'num' }, tok(r.cacheRead)),
+        h('td', { class: 'num' }, (r.avgMs || 0) + ' ms'),
+        h('td', { class: 'nowrap muted' }, ago(r.last)))));
+    } catch (e) {
+      clear(usageBody, h('tr', null, h('td', { colspan: 8 }, h('p', { class: 'bad' }, e.message))));
+    }
+  }
+
+
   el.append(
     h('div', { class: 'head' }, h('h1', { class: 'display md' }, 'AI Router ', activeLabel),
       h('div', { class: 'chips' },
@@ -54,6 +177,25 @@ export default function airouter(el, ctx) {
     h('div', { class: 'card flat' },
       h('div', { class: 'cardhead' }, h('h2', null, 'Router aktif'), h('span', { class: 'muted' }, 'Satu alamat, satu router berjalan')),
       picker),
+    h('div', { class: 'card flat', style: { marginTop: '16px' } },
+      h('div', { class: 'cardhead' }, h('h2', null, 'Model Claude Code'), modelNow),
+      canAdmin
+        ? [h('div', { class: 'row wrap', style: { gap: '10px', alignItems: 'center' } },
+            h('span', { class: 'muted' }, 'Provider'), provSel,
+            h('span', { class: 'muted' }, 'Model'), modelSel, saveModelBtn),
+          h('p', { class: 'muted', style: { margin: '6px 0 0', fontSize: '13px' } },
+            'Daftar provider dan model diambil langsung dari OmniRoute. Pilihan ditulis ke ~/.claude/settings.json (ANTHROPIC_MODEL) dan berlaku untuk sesi Claude Code baru; sesi yang sedang berjalan tidak berubah. Menambah provider/model baru tetap lewat OmniRoute.'),
+          modelsNote]
+        : h('p', { class: 'muted' }, 'Hanya admin yang bisa mengubah model Claude Code.')),
+    h('div', { class: 'card flat', style: { marginTop: '16px' } },
+      h('div', { class: 'cardhead' }, h('h2', null, 'Pemakaian AI'),
+        h('div', { class: 'row', style: { gap: '8px', alignItems: 'center' } }, usageHead, daysSel)),
+      h('div', { class: 'tablewrap' }, h('table', { class: 't' },
+        h('thead', null, h('tr', null,
+          h('th', null, 'Provider'), h('th', null, 'Model'), h('th', { class: 'num' }, 'Permintaan'),
+          h('th', { class: 'num' }, 'Masuk'), h('th', { class: 'num' }, 'Keluar'), h('th', { class: 'num' }, 'Cache'),
+          h('th', { class: 'num' }, 'Rata-rata'), h('th', null, 'Terakhir'))),
+        usageBody))),
     h('div', { class: 'card flat', style: { marginTop: '16px' } },
       h('div', { class: 'cardhead' }, h('h2', null, 'Container'), summary),
       h('div', { class: 'tablewrap' }, h('table', { class: 't' },
@@ -95,6 +237,7 @@ export default function airouter(el, ctx) {
         throw e;
       }
       toast(`${r.label} aktif. Tunggu beberapa detik sampai siap.`);
+      setTimeout(() => { if (canAdmin) loadModel(); }, 3000);
     } catch (e) { fail(e); } finally { busy = false; load(); }
   };
 
@@ -158,5 +301,8 @@ export default function airouter(el, ctx) {
     try { list = await act('docker.list'); draw(); } catch (e) { fail(e); }
   };
   draw();
-  return poll(load, 8000);
+  if (canAdmin) loadModel();
+  const stopDocker = poll(load, 8000);
+  const stopUsage = poll(loadUsage, 30000);
+  return () => { stopDocker(); stopUsage(); };
 }
