@@ -48,13 +48,13 @@ Semua bisa diatur dari menu **Pengaturan**, kecuali cara akses (port, publik/pri
 
 ## Peran
 
-- **Viewer**: ringkasan, daftar container/image/volume.
-- **Operator**: + log & detail container, start/stop/restart (kecuali yang dilindungi), baca & unduh file, telusuri DB dengan query baca-saja, jalankan backup.
-- **Admin**: semuanya.
+- **Viewer**: Ringkasan, Docker, AI Router, Dokumentasi.
+- **Operator**: + File, Cleaning, Database, Backup, pindah router, lihat pemakaian AI.
+- **Admin**: + Terminal, Aktivitas, kelola pengguna, ubah model Claude Code, pengaturan panel.
 
 ## Keamanan (diadopsi dari Josjis)
 
-- **Dua proses.** `vpsdash_panel` (UI/API) berjalan sebagai uid 65532, root filesystem baca-saja, tanpa capability, dan tidak pernah menyentuh host. `vpsdash_agent` **tidak punya jaringan sama sekali** dan hanya menerima aksi bernama (43 aksi) lewat unix socket. Socket itu dicek dengan `SO_PEERCRED`, jadi hanya user panel yang boleh terhubung.
+- **Dua proses.** `vpsdash_panel` (UI/API) berjalan sebagai uid 65532, root filesystem baca-saja, tanpa capability, dan tidak pernah menyentuh host. `vpsdash_agent` **tidak punya jaringan sama sekali** dan hanya menerima aksi bernama (51 aksi) lewat unix socket. Socket itu dicek dengan `SO_PEERCRED`, jadi hanya user panel yang boleh terhubung.
 - **Agent tidak menjalankan perintah bebas.** Semua parameter divalidasi. Database diakses dengan `psql`/`pg_dump` di dalam container DB itu sendiri (argumen, tanpa shell), jadi dashboard tidak menyimpan password database.
 - **Akses file dikurung** dengan `os.Root` (Go 1.25): `..` dan symlink tidak bisa keluar dari folder yang diizinkan. Ekstrak arsip aman dari zip-slip. File baru ikut pemilik folder induknya (bukan root).
 - **Login**: Argon2id + TOTP wajib untuk semua akun, kode tidak bisa dipakai ulang, akun dikunci setelah beberapa kali gagal, cookie `HttpOnly` + `SameSite=Strict`.
@@ -96,6 +96,10 @@ Container `vpsdash_sync` menjaga folder ini dan repo GitHub tetap sama:
 - File yang tampak berisi rahasia (`.env`, kunci privat, token) **ditahan dan tidak di-push**.
 
 Pantau dengan `docker logs -f vpsdash_sync`, atau lewat menu Docker di dashboard. Push memakai *deploy key* yang hanya berlaku untuk repo ini (`~/.config/vpsdash-sync`). Pengaturannya ada di `.env` (`VD_REPO`, `VD_SYNC_REMOTE`, `VD_SYNC_KEYS`, `COMPOSE_PROFILES=sync`).
+
+### AI Router
+
+Menu **AI Router** mengelola `~/ai-router` (compose project `ai-router`, repo terpisah): **9router** (JavaScript, ±150 MB RAM) dan **OmniRoute** (fork TypeScript, lebih banyak provider + cache/kompresi token, ±500 MB RAM) berbagi alamat yang sama (`:20128`), jadi hanya satu yang berjalan. Pindah lewat kartu *Router aktif* di dashboard atau `cd ~/ai-router && ./switch.sh`. Pilihan model Claude Code (admin) ditulis ke `~/.claude/settings.json` (`ANTHROPIC_MODEL`) dan berlaku untuk sesi Claude Code baru; menambah provider/model baru tetap lewat OmniRoute.
 
 Ubah lewat file `.env` (opsional): `VD_PORT` (bawaan 24817), `VD_TZ` (bawaan `Asia/Makassar`, dipakai untuk jadwal backup), `VD_HOSTS` (nama host tambahan selain localhost).
 
