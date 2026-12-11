@@ -276,7 +276,7 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .termcard { display: flex; flex-direction: column; }
 .termcard .termhead { padding: 12px 14px; gap: 8px; }
 .termtop { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1.5px solid var(--line-soft); overflow-x: auto; }
-.termtop .termmodel { width: 260px; max-width: 32vw; flex: none; overflow: hidden; text-overflow: ellipsis; }
+.termtop .termmodel { flex: none; max-width: min(48vw, 460px); }
 .termkeys.hide { display: none; }
 @media (max-width: 700px) { .termtop .termmodel { display: none; } }
 .termbody { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
@@ -300,7 +300,10 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .termbody.vertical .termtab-main { flex: 1 1 auto; }
 .termbody.vertical .termtab.add { justify-content: flex-start; }
 .termbody.vertical .termbox { flex: 1 1 auto; min-width: 0; }
-.termmodel { flex: none; font-size: 12.5px; font-weight: 700; color: var(--accent-text); white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.termmodel { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; flex: none; min-width: 0; line-height: 1.2; white-space: nowrap; }
+.termmodel .tmmain { font-size: 10.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.termmodel .tmval { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; font-weight: 700; color: var(--accent-text); }
+.termmodel .tmmeta { font-size: 11.5px; font-weight: 600; color: var(--muted); }
 .termbox { position: relative; background: #0e0e10; height: max(360px, calc(100dvh - 330px)); padding: 10px 6px 6px 12px; }
 .termhost { width: 100%; height: 100%; }
 .termhost .xterm { height: 100%; }

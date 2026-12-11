@@ -299,33 +299,42 @@ export default function terminal(el, ctx) {
   };
 
   // Badge follows the ACTIVE tab: a tab opened with a chosen model shows that
-  // model; a default tab shows what the router last picked for auto.
+  // model; a default tab shows what the router last picked for auto. Two lines
+  // keep every detail visible: small label on top, model and meta below.
+  function setBadge(label, value, meta, title) {
+    const line = h('span', { class: 'tmval' }, value);
+    if (meta) line.append(h('span', { class: 'tmmeta' }, ' · ' + meta));
+    modelBadge.replaceChildren(h('span', { class: 'tmmain' }, label), line);
+    modelBadge.title = title;
+  }
+
   function renderModelBadge() {
     const pinned = current ? sessionModel[current] : '';
     if (pinned) {
-      modelBadge.textContent = 'tab ini: ' + (pinned === 'auto' ? 'auto' : bareId(pinned));
-      modelBadge.title = 'Model yang diminta untuk tab ini: ' + pinned +
-        '\nModel yang benar-benar dipakai terlihat di statusline Claude Code (baris bawah).';
+      setBadge('tab ini', pinned === 'auto' ? 'auto' : bareId(pinned), '',
+        'Model yang diminta untuk tab ini: ' + pinned +
+        '\nModel yang benar-benar dipakai terlihat di statusline Claude Code (baris bawah).');
       return;
     }
     const r = lastCall;
     if (!r || !r.found) {
-      modelBadge.textContent = 'router: –';
-      modelBadge.title = 'Belum ada catatan request dari router.';
+      setBadge('router', '–', '', 'Belum ada catatan request dari router.');
       return;
     }
     const name = r.model || r.requestedModel || '?';
-    modelBadge.textContent = 'router terakhir: ' + name + (r.combo === 'auto' ? ' (auto)' : '') +
-      (r.provider ? ' · ' + r.provider : '') + (r.ageMs != null ? ' · ' + agoText(r.ageMs) : '') +
-      (r.status && r.status !== 200 ? ' · HTTP ' + r.status : '');
+    const meta = [
+      r.provider,
+      r.ageMs != null ? agoText(r.ageMs) : '',
+      r.status && r.status !== 200 ? 'HTTP ' + r.status : '',
+    ].filter(Boolean).join(' · ');
     const tok = r.tokens || {};
-    modelBadge.title = [
+    setBadge('router terakhir', name + (r.combo === 'auto' ? ' (auto)' : ''), meta, [
       'Model: ' + (r.requestedModel || name) + (r.provider ? ' (' + r.provider + ')' : ''),
       r.account ? 'Akun: ' + r.account : '',
       'Status: ' + (r.status ?? '?') + ' · ' + (r.durationMs ?? '?') + ' ms',
       'Token: masuk ' + (tok.in ?? '?') + ', keluar ' + (tok.out ?? '?') + ', cache ' + (tok.cacheRead ?? 0),
       r.timestamp ? 'Waktu: ' + r.timestamp : '',
-    ].filter(Boolean).join('\n');
+    ].filter(Boolean).join('\n'));
   }
 
   async function pollModel() {
