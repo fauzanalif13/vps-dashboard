@@ -29,6 +29,12 @@ func newProviderAgent(t *testing.T) (*Agent, string) {
 	}
 	a := &Agent{opt: Options{HostPrefix: host}, log: slog.New(slog.NewTextHandler(io.Discard, nil)), cfg: cfg,
 		actions: map[string]*Action{}, self: map[string]bool{}}
+	au, err := openAudit(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.audit = au
+	a.owners = newOwners(filepath.Join(host, "etc"))
 	a.registerProviders()
 	return a, host
 }
