@@ -2,7 +2,7 @@ import { h, clear, icon, btn, iconBtn, act, api, bytes, ago, unixTime, empty, lo
 
 const TABS = [
   ['general', 'Umum', 'admin'], ['files', 'File', 'admin'], ['docker', 'Docker', 'admin'], ['db', 'Database', 'admin'],
-  ['backup', 'Backup', 'admin'], ['users', 'Pengguna', 'admin'], ['account', 'Akun saya', 'viewer'],
+  ['backup', 'Backup', 'admin'], ['ai', 'AI & API Key', 'admin'], ['users', 'Pengguna', 'admin'], ['account', 'Akun saya', 'viewer'],
 ];
 
 export default function settings(el, ctx) {
@@ -12,7 +12,7 @@ export default function settings(el, ctx) {
   const body = h('div');
   el.append(h('div', { class: 'head' }, h('h1', { class: 'display md' }, 'Peng', h('em', null, 'aturan.')),
     h('div', { class: 'chips' }, seg(tabs.map((t) => [t[0], t[1]]), tab, (t) => ctx.go('#/settings/' + t)))), body);
-  const views = { general, files, docker, db, backup, users, account };
+  const views = { general, files, docker, db, backup, ai, users, account };
   views[tab](body, ctx);
 }
 
@@ -253,4 +253,91 @@ function account(el, ctx) {
   };
   loadS();
   void icon; void bytes;
+}
+
+// ---------- AI & API Key ----------
+// External AI providers outside the built-in router. Values are stored by the
+// agent in ~/.claude/providers.json; keys never come back to the browser in
+// full (only "tersimpan (…tail)"). "Gunakan" writes the endpoint + key into
+// ~/.claude/settings.json so new Claude Code sessions use it at once.
+function ai(el) {
+  const list = h('div', { class: 'stack', style: { gap: '14px' } });
+  const status = h('p', { class: 'muted', style: { margin: '0 0 4px', fontSize: '13px' } });
+  el.append(section('Provider AI',
+    'Pilih penyedia AI di luar AI Router bawaan VPS ini. "Gunakan" menulis Base URL, API key, dan model ke ~/.claude/settings.json sehingga sesi Claude Code baru langsung memakainya; sesi yang sedang berjalan tidak berubah.',
+    status, list));
+
+  const labelOf = (d, id) => {
+    if (id === 'router') return 'Router bawaan';
+    const p = (d.providers || []).find((x) => x.id === id);
+    return p ? p.label : id;
+  };
+
+  const load = async () => {
+    clear(list, loading());
+    let d;
+    try { d = await act('ai.provider.list'); } catch (e) { clear(list, h('p', { class: 'bad' }, e.message)); return; }
+    const active = d.active || 'router';
+    const eff = d.effective || {};
+    status.textContent = 'Aktif sekarang: ' + labelOf(d, active) +
+      (eff.baseURL ? ' · ' + eff.baseURL : '') +
+      (eff.model ? ' · model ' + eff.model : '');
+
+    const cards = [routerCard(d.router || {}, active, load)];
+    for (const p of d.providers || []) cards.push(providerCard(p, active, load));
+    clear(list, ...cards);
+  };
+
+  const routerCard = (r, active, load) => {
+    const on = active === 'router';
+    return h('div', { class: 'card', style: { margin: 0, padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px', outline: on ? '2px solid var(--accent)' : 'none' } },
+      h('div', { class: 'row', style: { gap: '8px', alignItems: 'center' } },
+        h('b', { class: 'grow' }, 'Router bawaan'),
+        on && h('span', { class: 'badge accent' }, 'aktif')),
+      h('span', { class: 'muted', style: { fontSize: '13px' } }, '9router / OmniRoute yang terpasang di VPS ini. Claude Code memakainya secara bawaan.'),
+      r.baseURL && h('span', { class: 'mono muted', style: { fontSize: '12px' } }, 'Base URL: ' + r.baseURL + (r.model ? ' · model ' + r.model : '')),
+      h('div', null, btn(on ? 'Aktif' : 'Kembali ke router bawaan', { kind: 'primary', icon: 'play', sm: true, disabled: on, onclick: async () => {
+        if (!(await confirmDialog({ title: 'Kembali ke router bawaan?', text: 'Claude Code di VPS ini kembali memakai AI Router (9router / OmniRoute). Sesi yang sedang berjalan tidak berubah.', ok: 'Kembali' }))) return;
+        try { await act('ai.provider.use', { id: 'router' }); toast('Router bawaan aktif.'); load(); } catch (e) { fail(e); }
+      } })));
+  };
+
+  const providerCard = (p, active, load) => {
+    const on = active === p.id;
+    const base = h('input', { class: 'field mono', value: p.baseURL || p.defaultBaseURL || '', placeholder: 'https://…', autocomplete: 'off', spellcheck: 'false' });
+    const model = h('input', { class: 'field mono', value: p.model || p.defaultModel || '', placeholder: 'nama model', autocomplete: 'off', spellcheck: 'false' });
+    const key = h('input', { class: 'field mono', type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: p.hasKey ? 'tersimpan (' + p.keyTail + ')' : 'sk-…' });
+
+    const save = async (use) => {
+      const body = { id: p.id, baseURL: base.value.trim(), model: model.value.trim(), apiKey: key.value.trim() };
+      if (use) {
+        if (!(await confirmDialog({ title: 'Gunakan ' + p.label + '?', text: 'Claude Code di VPS ini akan memakai ' + p.label + ' untuk sesi baru. Sesi yang sedang berjalan tidak berubah.', ok: 'Gunakan' }))) return;
+        try { await act('ai.provider.save', body); await act('ai.provider.use', { id: p.id }); toast(p.label + ' aktif. Berlaku untuk sesi Claude Code baru.'); load(); }
+        catch (e) { fail(e); }
+      } else {
+        try { await act('ai.provider.save', body); toast(p.label + ' disimpan.' + (key.value.trim() ? '' : ' Key lama dipertahankan.')); load(); }
+        catch (e) { fail(e); }
+      }
+    };
+
+    return h('div', { class: 'card', style: { margin: 0, padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px', outline: on ? '2px solid var(--accent)' : 'none' } },
+      h('div', { class: 'row', style: { gap: '8px', alignItems: 'center' } },
+        h('b', { class: 'grow' }, p.label),
+        on && h('span', { class: 'badge accent' }, 'aktif'),
+        h('span', { class: 'badge ' + (p.hasKey ? 'ok' : 'warn') }, p.hasKey ? 'key tersimpan' : 'belum ada key')),
+      p.hint && h('span', { class: 'muted', style: { fontSize: '13px' } }, p.hint),
+      h('div', { class: 'form cols' },
+        h('label', { class: 'lbl full' }, 'Base URL', base),
+        h('label', { class: 'lbl' }, 'Model', model),
+        h('label', { class: 'lbl' }, 'API Key', key)),
+      h('div', { class: 'row wrap', style: { gap: '8px' } },
+        btn('Simpan', { kind: 'primary', icon: 'check', sm: true, onclick: () => save(false) }),
+        btn(on ? 'Aktif' : 'Gunakan', { kind: 'primary', icon: 'play', sm: true, disabled: on, onclick: () => save(true) }),
+        p.hasKey && iconBtn('trash', 'Hapus key ' + p.label, async () => {
+          if (!(await confirmDialog({ title: 'Hapus key ' + p.label + '?', text: 'Key yang tersimpan dihapus. Provider ini tidak bisa dipakai sampai key baru diisi.', ok: 'Hapus', danger: true }))) return;
+          try { await act('ai.provider.clear', { id: p.id }); toast('Key dihapus.'); load(); } catch (e) { fail(e); }
+        }, { sm: true })));
+  };
+
+  load();
 }
