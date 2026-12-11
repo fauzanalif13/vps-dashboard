@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -100,6 +101,7 @@ type Agent struct {
 	actions map[string]*Action
 	self    map[string]bool
 	owners  *owners
+	provMu  sync.Mutex
 }
 
 func (a *Agent) host(p string) string { return a.opt.HostPrefix + p }
@@ -149,6 +151,7 @@ func Run(opt Options) error {
 	a.registerSettings()
 	a.registerClean()
 	a.registerRouter()
+	a.registerProviders()
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
