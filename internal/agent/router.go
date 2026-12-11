@@ -477,31 +477,30 @@ func (a *Agent) claudeSettings() (map[string]any, error) {
 	}, nil
 }
 
-// setClaudeModel rewrites only env.ANTHROPIC_MODEL, keeping every other
-// setting (and the file's owner/mode) as it was.
-func (a *Agent) setClaudeModel(model string) error {
+// readClaudeDoc reads and parses ~/.claude/settings.json, returning the file's
+// stat so a later write can keep its owner and mode.
+func (a *Agent) readClaudeDoc() (map[string]any, os.FileInfo, error) {
 	path := a.claudeSettingsPath()
 	fi, err := os.Lstat(path)
 	if err != nil {
-		return fmt.Errorf("settings.json Claude Code tidak ditemukan")
+		return nil, nil, fmt.Errorf("settings.json Claude Code tidak ditemukan")
 	}
 	if !fi.Mode().IsRegular() {
-		return fmt.Errorf("settings.json Claude Code bukan file biasa")
+		return nil, nil, fmt.Errorf("settings.json Claude Code bukan file biasa")
 	}
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return fmt.Errorf("settings.json Claude Code tidak terbaca")
+		return nil, nil, fmt.Errorf("settings.json Claude Code tidak terbaca")
 	}
 	var doc map[string]any
 	if err := json.Unmarshal(b, &doc); err != nil {
-		return fmt.Errorf("settings.json Claude Code tidak valid")
+		return nil, nil, fmt.Errorf("settings.json Claude Code tidak valid")
 	}
-	env, _ := doc["env"].(map[string]any)
-	if env == nil {
-		env = map[string]any{}
-	}
-	env["ANTHROPIC_MODEL"] = model
-	doc["env"] = env
+	return doc, fi, nil
+}
+
+// writeClaudeDoc atomically writes settings.json back, preserving owner/mode.
+func (a *Agent) writeClaudeDoc(path string, fi os.FileInfo, doc map[string]any) error {
 	out, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		return err
@@ -541,4 +540,44 @@ func (a *Agent) setClaudeModel(model string) error {
 	}
 	ok = true
 	return nil
+}
+
+// setClaudeModel rewrites only env.ANTHROPIC_MODEL, keeping every other
+// setting (and the file's owner/mode) as it was.
+func (a *Agent) setClaudeModel(model string) error {
+	path := a.claudeSettingsPath()
+	doc, fi, err := a.readClaudeDoc()
+	if err != nil {
+		return err
+	}
+	env, _ := doc["env"].(map[string]any)
+	if env == nil {
+		env = map[string]any{}
+	}
+	env["ANTHROPIC_MODEL"] = model
+	doc["env"] = env
+	return a.writeClaudeDoc(path, fi, doc)
+}
+
+// setClaudeEnv applies env changes to settings.json; an empty value removes the
+// key so Claude Code falls back to its own default.
+func (a *Agent) setClaudeEnv(set map[string]string) error {
+	path := a.claudeSettingsPath()
+	doc, fi, err := a.readClaudeDoc()
+	if err != nil {
+		return err
+	}
+	env, _ := doc["env"].(map[string]any)
+	if env == nil {
+		env = map[string]any{}
+	}
+	for k, v := range set {
+		if v == "" {
+			delete(env, k)
+		} else {
+			env[k] = v
+		}
+	}
+	doc["env"] = env
+	return a.writeClaudeDoc(path, fi, doc)
 }
