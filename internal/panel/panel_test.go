@@ -103,3 +103,32 @@ func TestClientIPTrustedProxy(t *testing.T) {
 		t.Fatalf("untrusted peer believed: %s", ip)
 	}
 }
+
+func TestPWAAssets(t *testing.T) {
+	s := &Server{hosts: map[string]bool{}, globs: nil}
+	h := s.routes()
+	for path, want := range map[string]string{
+		"/sw.js":                     "text/javascript",
+		"/manifest.webmanifest":      "application/manifest+json",
+		"/assets/icons/icon-192.png": "image/png",
+	} {
+		r := httptest.NewRequest("GET", path, nil)
+		r.Host = "localhost"
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != 200 {
+			t.Errorf("%s: status %d", path, w.Code)
+			continue
+		}
+		if ct := w.Header().Get("Content-Type"); len(ct) < len(want) || ct[:len(want)] != want {
+			t.Errorf("%s: content-type %q", path, ct)
+		}
+	}
+	r := httptest.NewRequest("GET", "/sw.js", nil)
+	r.Host = "localhost"
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Header().Get("Service-Worker-Allowed") != "/" || w.Header().Get("Cache-Control") != "no-cache" {
+		t.Error("sw.js headers wrong")
+	}
+}

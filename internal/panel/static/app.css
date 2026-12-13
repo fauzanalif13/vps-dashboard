@@ -452,4 +452,3 @@ body { overflow-wrap: break-word; }
   .page { padding-bottom: 24px; }
   .modal, .modal.mid { max-height: 100dvh; }
 }
-@media (hover: none) { .t tbody tr:hover td, .btn:hover, .nav:hover { background: revert-layer; } }
