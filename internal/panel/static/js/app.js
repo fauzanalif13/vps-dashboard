@@ -36,7 +36,28 @@ const NAV = [
 
 function setTheme(t) {
   document.documentElement.dataset.theme = t === 'light' ? 'light' : 'dark';
+  const m = document.getElementById('themecolor');
+  if (m) m.setAttribute('content', t === 'light' ? '#e9e6dd' : '#0e0e10');
 }
+
+// ---------- PWA ----------
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
+}
+
+// Offline/online banner: on a phone the tailnet drops often (sleep, wifi<->LTE).
+const netBar = h('div', { class: 'netbar', role: 'status', hidden: true }, 'Tidak ada koneksi. Menunggu jaringan/Tailscale…');
+document.body.appendChild(netBar);
+const syncNet = () => { netBar.hidden = navigator.onLine; };
+window.addEventListener('online', () => { syncNet(); if (state.user) route(); });
+window.addEventListener('offline', syncNet);
+syncNet();
+
+// Install prompt (Android/Chrome). iOS has no prompt: Share > Add to Home Screen.
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; });
+window.addEventListener('appinstalled', () => { installEvt = null; });
 
 // Route: #/page/rest?query
 function parseRoute() {
@@ -167,6 +188,11 @@ function buildShell() {
         setTheme(t); localStorage.setItem('vd.theme', t); closeMenu();
         try { await api('/api/account/theme', { method: 'POST', body: { theme: t } }); state.user.theme = t; } catch (e) { fail(e); }
       } }, icon(dark ? 'sun' : 'moon', 18), dark ? 'Mode terang' : 'Mode gelap'),
+      installEvt && h('button', { role: 'menuitem', onclick: async () => {
+        closeMenu();
+        const ev = installEvt; installEvt = null;
+        try { await ev.prompt(); } catch { /* ignore */ }
+      } }, icon('download', 18), 'Pasang aplikasi'),
       h('a', { role: 'menuitem', href: '#/settings/account', onclick: closeMenu }, icon('user', 18), 'Akun saya'),
       h('div', { class: 'sep' }),
       h('button', { role: 'menuitem', onclick: logout }, icon('logout', 18), 'Keluar')));
@@ -184,10 +210,17 @@ function buildShell() {
     app.classList.toggle('collapsed', state.collapsed);
   } }, icon('sidebar', 20));
   const main = h('main', { class: 'main' }, h('header', { class: 'top' }, toggle, h('div', { class: 'spacer' }), menuWrap), pageEl);
-  app.append(side, scrim, main);
+  // Bottom tab bar for phones: the five pages used most, plus "Lainnya"
+  // which opens the full menu drawer.
+  const TABS = [['overview', 'Ringkasan', 'grid'], ['docker', 'Docker', 'box'], ['terminal', 'Terminal', 'terminal'], ['activity', 'Aktivitas', 'activity']];
+  const tabEls = {};
+  const tabbar = h('nav', { class: 'tabbar', 'aria-label': 'Navigasi cepat' },
+    TABS.filter(([id]) => navEls[id]).map(([id, name, ic]) => (tabEls[id] = h('a', { class: 'tab', href: '#/' + id }, icon(ic, 22), h('span', null, name)))),
+    h('button', { class: 'tab', type: 'button', onclick: () => { app.classList.add('open'); scrim.hidden = false; } }, icon('menu', 22), h('span', null, 'Menu')));
+  app.append(side, scrim, main, tabbar);
   side.addEventListener('click', (e) => { if (e.target.closest('a')) { app.classList.remove('open'); scrim.hidden = true; } });
   clear(root, app);
-  return { pageEl, navEls };
+  return { pageEl, navEls, tabEls };
 }
 
 async function logout() {
@@ -205,6 +238,8 @@ function route() {
   for (const [, items] of NAV) for (const it of items) if (it[0] === r.page) found = it;
   if (!found || !can(state.user, found[3])) { if (r.page !== 'overview') return go('#/overview'); found = NAV[0][1][0]; }
   for (const [id, el] of Object.entries(shell.navEls)) el.classList.toggle('on', id === found[0]);
+  for (const [id, el] of Object.entries(shell.tabEls)) el.classList.toggle('on', id === found[0]);
+  document.getElementById('root').dataset.page = found[0];
   if (state.cleanup) { try { state.cleanup(); } catch { /* ignore */ } state.cleanup = null; }
   closeOverlays();
   clear(shell.pageEl);

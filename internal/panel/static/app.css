@@ -365,3 +365,91 @@ table.t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 }
 .imgview { display: grid; place-items: center; min-height: 200px; background: repeating-conic-gradient(var(--card2) 0 25%, var(--card) 0 50%) 0 0 / 20px 20px; border-radius: var(--r-mid); padding: 12px; }
 .imgview img { max-width: 100%; max-height: 70vh; object-fit: contain; }
+
+/* ---------- PWA / phone ---------- */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
+body { overflow-wrap: break-word; }
+.netbar { position: fixed; top: 0; left: 0; right: 0; z-index: 90; padding: calc(env(safe-area-inset-top) + 6px) 16px 6px; background: var(--warn); color: #1a1200; text-align: center; font-weight: 700; font-size: 13px; }
+.tabbar { display: none; }
+@media (display-mode: standalone) { .boot, .auth { min-height: 100dvh; } }
+
+@media (max-width: 900px) {
+  .app { min-height: 100dvh; }
+  .side { padding-top: calc(22px + env(safe-area-inset-top)); padding-bottom: calc(22px + env(safe-area-inset-bottom)); height: 100dvh; overscroll-behavior: contain; }
+  .top { position: sticky; top: 0; z-index: 20; background: var(--panel); padding: calc(10px + env(safe-area-inset-top)) 16px 8px; }
+  .page { padding: 8px 14px calc(88px + env(safe-area-inset-bottom)); }
+  .display { font-size: clamp(34px, 11vw, 52px); }
+  .display.md { font-size: clamp(30px, 9.5vw, 44px); }
+  .head { margin: 4px 0 18px; gap: 12px; }
+  .grid { gap: 14px; }
+  .specs { grid-template-columns: minmax(0, 1fr); }
+  .kv { grid-template-columns: minmax(0, 1fr); gap: 2px 0; }
+  .kv dd { margin-bottom: 8px; }
+  .tile { min-height: 150px; padding: 20px; }
+  .big { font-size: clamp(44px, 14vw, 64px); }
+
+  /* Touch targets >= 44px, and 16px inputs so iOS does not zoom on focus. */
+  .btn { height: 44px; }
+  .btn.sm { height: 40px; }
+  .iconbtn { width: 44px; height: 44px; }
+  .iconbtn.sm { width: 40px; height: 40px; }
+  .field, .field.sm { height: 46px; font-size: 16px; }
+  textarea.field { font-size: 16px; }
+  .seg button { height: 38px; }
+  .nav { padding: 13px 14px; }
+  .menu button, .menu a { padding: 13px 14px; }
+  .check input { width: 22px; height: 22px; }
+  .t th, .t td { padding: 12px 12px; }
+
+  /* Wide tables scroll sideways inside their card instead of the page. */
+  .tablewrap { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+  .t td.fill { max-width: 220px; }
+  .chips, .head .chips { overflow-x: auto; flex-wrap: nowrap; max-width: 100%; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .seg { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+  .cardhead { gap: 10px; }
+  .card.flat .cardhead { padding: 16px 16px 12px; }
+
+  /* Dialogs become bottom sheets; the log drawer goes full screen. */
+  .modal-back { align-items: end; padding: 0; }
+  .modal, .modal.mid { width: 100%; max-height: 92dvh; border-radius: 26px 26px 0 0; border-bottom: 0; padding-bottom: env(safe-area-inset-bottom); }
+  .modal.wide { width: 100%; height: 92dvh; }
+  .modal header { padding: 18px 18px 10px; }
+  .modal header h2 { font-size: 20px; }
+  .modal .body { padding: 4px 18px 14px; }
+  .modal footer { padding: 12px 18px 18px; }
+  .modal footer .btn { flex: 1 1 auto; }
+  .drawer { top: 0; right: 0; bottom: 0; width: 100vw; border-radius: 0; border: 0; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+  .choose-list { max-height: 60dvh; }
+  .logs { font-size: 12px; }
+
+  #toasts { left: 14px; right: 14px; bottom: calc(76px + env(safe-area-inset-bottom)); max-width: none; }
+
+  /* Bottom tab bar */
+  .tabbar { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: var(--card); border-top: 1.5px solid var(--line); padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); }
+  .tab { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 52px; border-radius: 14px; color: var(--muted); font: 700 10.5px var(--sans); }
+  .tab:active { background: var(--hover); }
+  .tab.on { color: var(--accent-text); background: var(--accent-soft); }
+  .tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tab:focus-visible { outline: 2px solid var(--accent); }
+  .app.open ~ .tabbar { display: none; }
+
+  /* Terminal uses the whole screen on a phone. */
+  [data-page="terminal"] .page { padding: 0 0 calc(64px + env(safe-area-inset-bottom)); }
+  [data-page="terminal"] .head { display: none; }
+  .termcard { border-radius: 0; border-left: 0; border-right: 0; }
+  .termbox { height: max(300px, calc(100dvh - 270px - env(safe-area-inset-bottom))); }
+  .termcard.termfull { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+  .termkey { height: 40px; min-width: 44px; }
+}
+@media (max-width: 560px) {
+  .auth { padding: 16px; align-items: start; padding-top: calc(32px + env(safe-area-inset-top)); }
+  .card { padding: 16px; border-radius: 22px; }
+  .selbar { margin: 0 10px 10px; border-radius: 22px; }
+}
+@media (max-width: 900px) and (orientation: landscape) and (max-height: 500px) {
+  .tabbar { display: none; }
+  .page { padding-bottom: 24px; }
+  .modal, .modal.mid { max-height: 100dvh; }
+}
+@media (hover: none) { .t tbody tr:hover td, .btn:hover, .nav:hover { background: revert-layer; } }
