@@ -110,7 +110,7 @@ export default {
   'Sesi aktif': 'Active sessions',
   'Perangkat': 'Device',
   'Alamat': 'Address',
-  'Masuk': 'Signed in',
+  'Masuk¦signedin': 'Signed in',
   'Terakhir': 'Last seen',
   'ini': 'this one',
   'Akhiri sesi': 'End session',

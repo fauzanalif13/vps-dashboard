@@ -4,7 +4,7 @@ export default {
   'Akti|vitas.': 'Activ|ity.',
   'Setiap perubahan dan setiap pembacaan data sensitif dicatat oleh agent sebelum dijalankan. Tiap baris membawa hash baris sebelumnya, jadi baris yang dihapus atau diubah akan ketahuan.': 'Every change and every read of sensitive data is logged by the agent before it runs. Each row carries the hash of the previous row, so a deleted or altered row is detected.',
   'Waktu': 'Time',
-  'Pengguna': 'User',
+  'Pengguna¦user': 'User',
   'Aksi': 'Action',
   'Target': 'Target',
   'Hasil': 'Result',

@@ -245,7 +245,7 @@ function account(el, ctx) {
     try {
       const r = await api('/api/account/sessions');
       clear(sess, h('div', { class: 'tablewrap' }, h('table', { class: 't' },
-        h('thead', null, h('tr', null, h('th', null, t('Perangkat')), h('th', null, t('Alamat')), h('th', null, t('Masuk')), h('th', null, t('Terakhir')), h('th', { class: 'act' }, ''))),
+        h('thead', null, h('tr', null, h('th', null, t('Perangkat')), h('th', null, t('Alamat')), h('th', null, t('Masuk¦signedin')), h('th', null, t('Terakhir')), h('th', { class: 'act' }, ''))),
         h('tbody', null, (r.sessions || []).map((s) => h('tr', null,
           h('td', { class: 'ellipsis', style: { maxWidth: '320px' }, title: s.ua }, s.ua || '–', s.current && h('span', { class: 'badge accent', style: { marginLeft: '8px' } }, t('ini'))),
           h('td', { class: 'mono muted' }, s.ip), h('td', { class: 'muted nowrap' }, unixTime(s.created)), h('td', { class: 'muted nowrap' }, ago(s.seen * 1000)),

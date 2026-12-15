@@ -45,8 +45,14 @@ export function setLang(l) {
 
 const fill = (s, v) => (v ? s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? String(v[k]) : m)) : s);
 
+// The same Indonesian word can need different English ("Masuk" = sign in / in).
+// Add a context after "¦" to tell them apart: t('Masuk¦in'). Indonesian output
+// drops the context; English looks up the full key.
+const CTX = '¦';
+const stripCtx = (s) => { const i = s.indexOf(CTX); return i < 0 ? s : s.slice(0, i); };
+
 export function t(src, vars) {
-  const s = lang === 'en' && Object.prototype.hasOwnProperty.call(EN, src) ? EN[src] : src;
+  const s = lang === 'en' && Object.prototype.hasOwnProperty.call(EN, src) ? EN[src] : stripCtx(src);
   return fill(s, vars);
 }
 

@@ -236,7 +236,7 @@ export default function airouter(el, ctx) {
       h('div', { class: 'tablewrap' }, h('table', { class: 't' },
         h('thead', null, h('tr', null,
           h('th', null, t('Provider')), h('th', null, 'Model'), h('th', { class: 'num' }, t('Permintaan')),
-          h('th', { class: 'num' }, t('Masuk')), h('th', { class: 'num' }, t('Keluar')), h('th', { class: 'num' }, 'Cache'),
+          h('th', { class: 'num' }, t('Masuk¦in')), h('th', { class: 'num' }, t('Keluar¦out')), h('th', { class: 'num' }, 'Cache'),
           h('th', { class: 'num' }, t('Rata-rata')), h('th', null, t('Terakhir')))),
         usageBody))),
     h('div', { class: 'card flat' },
@@ -256,7 +256,7 @@ export default function airouter(el, ctx) {
   const byName = (n) => (list || []).find((c) => c.name === n);
 
   const power = async (c, op) => {
-    const label = op === 'restart' ? t('Restart') : op === 'stop' ? t('Hentikan') : t('Jalankan');
+    const label = op === 'restart' ? t('Restart') : op === 'stop' ? t('Hentikan') : t('Jalankan¦start');
     if (op !== 'start' && !(await confirmDialog({ title: t('{label} {name}?', { label, name: c.name }), text: c.name === 'ai-router_forward' ? t('Akses lewat Tailscale ke router akan terputus.') : c.name === 'omniroute' ? t('OmniRoute dimatikan: Claude Code yang memakai router tidak bisa menjawab sampai diaktifkan lagi atau dialihkan ke API Key AI lain. Data tetap aman.') : t('Permintaan AI yang sedang berjalan akan terputus.'), ok: label, danger: op === 'stop' }))) return;
     try {
       toast(t('{label} {name}…', { label, name: c.name }));
@@ -305,7 +305,7 @@ export default function airouter(el, ctx) {
         h('td', { class: 'act' },
           canOp && (up
             ? [iconBtn('restart', t('Restart'), () => power(c, 'restart'), { sm: true, disabled: busy }), iconBtn('stop', t('Hentikan'), () => power(c, 'stop'), { sm: true, disabled: busy })]
-            : iconBtn('play', t('Jalankan'), () => power(c, 'start'), { sm: true })),
+            : iconBtn('play', t('Jalankan¦start'), () => power(c, 'start'), { sm: true })),
           canOp && iconBtn('logs', t('Log'), () => openDrawer(c, 'logs', ctx), { sm: true }),
           canOp && iconBtn('info', t('Detail'), () => openDrawer(c, 'info', ctx), { sm: true })));
     }));

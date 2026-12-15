@@ -38,7 +38,7 @@ export default function backups(el, ctx) {
       h('div', { class: 'cardhead' }, h('h2', { class: 'grow' }, t('Jadwal')), admin && btn(t('Tambah backup'), { kind: 'primary', icon: 'plus', sm: true, onclick: () => editJob(null) })),
       data.error && h('div', { class: 'notice bad', style: { margin: '0 24px 16px' } }, data.error),
       data.jobs.length ? h('div', { class: 'tablewrap' }, h('table', { class: 't' },
-        h('thead', null, h('tr', null, h('th', null, t('Nama')), h('th', null, t('Sumber')), h('th', null, t('Jadwal')), h('th', { class: 'num' }, t('Simpan')), h('th', null, t('Terakhir')), h('th', { class: 'act' }, ''))),
+        h('thead', null, h('tr', null, h('th', null, t('Nama')), h('th', null, t('Sumber')), h('th', null, t('Jadwal')), h('th', { class: 'num' }, t('Simpan¦keep')), h('th', null, t('Terakhir')), h('th', { class: 'act' }, ''))),
         h('tbody', null, data.jobs.map((j) => {
           const s = st[j.id] || {};
           return h('tr', null,

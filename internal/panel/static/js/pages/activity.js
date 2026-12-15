@@ -17,7 +17,7 @@ export default function activity(el) {
     h('div', { class: 'card flat' },
       h('div', { class: 'cardhead' }, search, h('span', { class: 'spacer' }), pager),
       h('div', { class: 'tablewrap' }, h('table', { class: 't' },
-        h('thead', null, h('tr', null, h('th', null, t('Waktu')), h('th', null, t('Pengguna')), h('th', null, t('Aksi')), h('th', null, t('Target')), h('th', null, t('Hasil')))),
+        h('thead', null, h('tr', null, h('th', null, t('Waktu')), h('th', null, t('Pengguna¦user')), h('th', null, t('Aksi')), h('th', null, t('Target')), h('th', null, t('Hasil')))),
         tbody))));
 
   const badge = (r) => {

@@ -28,7 +28,7 @@ const NAV = [
     ['airouter', 'AI Router', 'network', 'viewer', airouter],
   ]],
   ['Data', [
-    ['backups', 'Backup', 'archive', 'operator', backups],
+    ['backups', 'Backup¦menu', 'archive', 'operator', backups],
   ]],
   ['Admin', [
     ['activity', 'Aktivitas', 'activity', 'admin', activity],

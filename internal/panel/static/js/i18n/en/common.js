@@ -4,7 +4,7 @@ export default {
   'Platform': 'Platform', 'Data': 'Data', 'Admin': 'Admin',
   'Ringkasan': 'Overview', 'Source Monitoring': 'Source Monitoring', 'Monitoring': 'Monitoring',
   'File': 'Files', 'Cleaning': 'Cleaning', 'Database': 'Database', 'Terminal': 'Terminal', 'AI Router': 'AI Router',
-  'Backup': 'Backups', 'Aktivitas': 'Activity', 'Dokumentasi': 'Documentation', 'Pengaturan': 'Settings',
+  'Backup¦menu': 'Backups', 'Aktivitas': 'Activity', 'Dokumentasi': 'Documentation', 'Pengaturan': 'Settings',
   'Menu utama': 'Main menu', 'Navigasi cepat': 'Quick navigation', 'Menu': 'Menu', 'Panel server': 'Server panel',
   'Bahasa': 'Language',
   'Masuk sebagai ': 'Signed in as ', 'Mode terang': 'Light mode', 'Mode gelap': 'Dark mode', 'Pasang aplikasi': 'Install app',

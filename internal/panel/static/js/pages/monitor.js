@@ -194,10 +194,10 @@ export default function monitor(el, ctx) {
           { label: t('Load per core'), color: COLOR.load, val: (p) => p.load, fmt: pct },
         ], { max: 100, fmtY: (v) => Math.round(v) + '%', label: t('Grafik CPU, memori dan load') })),
       h('div', { class: 'grid g2' },
-        h('div', { class: 'card' }, h('div', { class: 'cardhead' }, h('h2', { class: 'grow' }, t('Jaringan')), legend([{ label: t('Masuk'), color: COLOR.a }, { label: t('Keluar'), color: COLOR.b }])),
+        h('div', { class: 'card' }, h('div', { class: 'cardhead' }, h('h2', { class: 'grow' }, t('Jaringan')), legend([{ label: t('Masuk¦in'), color: COLOR.a }, { label: t('Keluar¦out'), color: COLOR.b }])),
           chart(r.series, [
-            { label: t('Masuk'), color: COLOR.a, val: (p) => p.rx, fmt: rate },
-            { label: t('Keluar'), color: COLOR.b, val: (p) => p.tx, fmt: rate },
+            { label: t('Masuk¦in'), color: COLOR.a, val: (p) => p.rx, fmt: rate },
+            { label: t('Keluar¦out'), color: COLOR.b, val: (p) => p.tx, fmt: rate },
           ], { fmtY: rate, minMax: 1024, height: 190, label: t('Grafik jaringan masuk dan keluar') })),
         h('div', { class: 'card' }, h('div', { class: 'cardhead' }, h('h2', { class: 'grow' }, t('Disk I/O')), legend([{ label: t('Baca'), color: COLOR.a }, { label: t('Tulis'), color: COLOR.b }])),
           chart(r.series, [
@@ -243,7 +243,7 @@ export default function monitor(el, ctx) {
       h('div', { class: 'cardhead' }, h('h2', { class: 'grow' }, t('Container: siapa yang memakai resource')),
         seg([['mem', t('Memori')], ['cpu', t('CPU')]], sortBy, (v) => { sortBy = v; renderBody(); })),
       list.length ? h('div', { class: 'tablewrap' }, h('table', { class: 't' },
-        h('thead', null, h('tr', null, h('th', null, t('Container')), h('th', null, t('Memori rata-rata')), h('th', { class: 'num hide-sm' }, t('Memori puncak')), h('th', { class: 'num hide-sm' }, t('% RAM')), h('th', { class: 'num hide-sm' }, t('Batas')), h('th', { class: 'num' }, t('CPU rata-rata')), h('th', { class: 'num hide-sm' }, t('CPU puncak')), h('th', { class: 'num hide-sm' }, t('Terlihat')))),
+        h('thead', null, h('tr', null, h('th', null, t('Container¦col')), h('th', null, t('Memori rata-rata')), h('th', { class: 'num hide-sm' }, t('Memori puncak')), h('th', { class: 'num hide-sm' }, t('% RAM')), h('th', { class: 'num hide-sm' }, t('Batas')), h('th', { class: 'num' }, t('CPU rata-rata')), h('th', { class: 'num hide-sm' }, t('CPU puncak')), h('th', { class: 'num hide-sm' }, t('Terlihat')))),
         h('tbody', null, list.map((c) => {
           const nearLimit = c.memLimit && c.memMax / c.memLimit >= 0.9;
           return h('tr', null,
@@ -293,7 +293,7 @@ export default function monitor(el, ctx) {
     return h('div', { class: 'card flat' },
       h('div', { class: 'cardhead' }, h('h2', { class: 'grow' }, t('Aktivitas container')), h('span', { class: 'muted', style: { fontSize: '12px' } }, t('{n} kejadian', { n: r.events.length }))),
       r.events.length ? h('div', { class: 'tablewrap' }, h('table', { class: 't' },
-        h('thead', null, h('tr', null, h('th', null, t('Waktu')), h('th', null, t('Container')), h('th', null, t('Kejadian')), h('th', { class: 'hide-sm' }, t('Detail')))),
+        h('thead', null, h('tr', null, h('th', null, t('Waktu')), h('th', null, t('Container¦col')), h('th', null, t('Kejadian')), h('th', { class: 'hide-sm' }, t('Detail')))),
         h('tbody', null, r.events.slice(0, 50).map((e) => h('tr', null, h('td', { class: 'nowrap muted' }, unixTime(e.t)), h('td', { class: 'mono' }, e.name),
           h('td', null, h('span', { class: 'badge ' + (e.kind === 'stopped' || e.kind === 'unhealthy' || e.kind === 'restarting' ? 'warn' : '') }, t(EVENT_LABEL[e.kind] || e.kind))), h('td', { class: 'muted hide-sm' }, e.detail || '')))))) : empty(t('Tidak ada perubahan status container pada rentang ini.')));
   }
@@ -303,7 +303,7 @@ export default function monitor(el, ctx) {
     return h('div', { class: 'card flat' },
       h('div', { class: 'cardhead' }, h('h2', { class: 'grow' }, t('Proses terbesar saat ini')), h('span', { class: 'muted', style: { fontSize: '12px' } }, t('menurut memori (RSS)'))),
       h('div', { class: 'tablewrap' }, h('table', { class: 't' },
-        h('thead', null, h('tr', null, h('th', null, 'PID'), h('th', null, t('Proses')), h('th', { class: 'hide-sm' }, t('Pengguna')), h('th', { class: 'num' }, t('Memori')), h('th', null, t('Container')))),
+        h('thead', null, h('tr', null, h('th', null, 'PID'), h('th', null, t('Proses')), h('th', { class: 'hide-sm' }, t('Pengguna¦user')), h('th', { class: 'num' }, t('Memori')), h('th', null, t('Container¦col')))),
         h('tbody', null, r.procs.map((p) => h('tr', null, h('td', { class: 'mono muted' }, p.pid), h('td', { class: 'mono' }, p.name), h('td', { class: 'hide-sm' }, p.user), h('td', { class: 'num' }, bytes(p.rss)), h('td', { class: 'mono muted' }, p.container || '–')))))));
   }
 

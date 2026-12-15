@@ -37,7 +37,7 @@ function containers(el, ctx) {
   el.append(card);
 
   const power = async (c, op) => {
-    const labels = { start: t('Jalankan'), stop: t('Hentikan'), restart: t('Restart'), pause: t('Jeda'), unpause: t('Lanjutkan') };
+    const labels = { start: t('Jalankan¦start'), stop: t('Hentikan'), restart: t('Restart'), pause: t('Jeda'), unpause: t('Lanjutkan¦resume') };
     const doneMsg = { start: '{name}: jalankan selesai.', stop: '{name}: hentikan selesai.', restart: '{name}: restart selesai.', pause: '{name}: jeda selesai.', unpause: '{name}: lanjutkan selesai.' };
     const willMsg = { stop: 'Container {name} akan di-stop.', restart: 'Container {name} akan di-restart.', pause: 'Container {name} akan di-pause.', unpause: 'Container {name} akan di-unpause.' };
     if (op !== 'start') {
@@ -88,8 +88,8 @@ function containers(el, ctx) {
         h('td', { class: 'act' },
           canOp && !c.self && (isUp
             ? [iconBtn('restart', t('Restart'), () => power(c, 'restart'), { sm: true, disabled: lock }), iconBtn('stop', t('Hentikan'), () => power(c, 'stop'), { sm: true, disabled: lock })]
-            : c.state === 'paused' ? iconBtn('play', t('Lanjutkan'), () => power(c, 'unpause'), { sm: true, disabled: lock })
-              : iconBtn('play', t('Jalankan'), () => power(c, 'start'), { sm: true })),
+            : c.state === 'paused' ? iconBtn('play', t('Lanjutkan¦resume'), () => power(c, 'unpause'), { sm: true, disabled: lock })
+              : iconBtn('play', t('Jalankan¦start'), () => power(c, 'start'), { sm: true })),
           canOp && iconBtn('logs', t('Log'), () => openDrawer(c, 'logs', ctx), { sm: true }),
           canOp && iconBtn('info', t('Detail'), () => openDrawer(c, 'info', ctx), { sm: true }))));
     }
@@ -132,7 +132,7 @@ function logsView(el, c) {
   const pre = h('pre', { class: 'logs', tabindex: 0 });
   const info = h('span', { class: 'muted', style: { fontSize: '12.5px' } });
   const tailSel = h('select', { class: 'field sm', style: { width: '130px' }, onchange: () => { tail = +tailSel.value; load(); } },
-    [100, 300, 1000, 3000, 10000].map((n) => h('option', { value: n, selected: n === tail }, t('{n} baris', { n }))));
+    [100, 300, 1000, 3000, 10000].map((n) => h('option', { value: n, selected: n === tail }, t('{n} baris¦log', { n }))));
   const findIn = h('input', { class: 'field sm', placeholder: t('Saring baris…'), style: { maxWidth: '220px' }, oninput: () => { find = findIn.value.toLowerCase(); draw(); } });
   const followBox = h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: true, onchange: (e) => { follow = e.target.checked; } }), t('Ikuti'));
   el.append(h('div', { class: 'row wrap' }, tailSel, findIn, followBox, h('span', { class: 'spacer' }), info, iconBtn('refresh', t('Muat ulang'), () => load(), { sm: true })), pre);

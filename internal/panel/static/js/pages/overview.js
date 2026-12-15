@@ -192,8 +192,8 @@ function openHistory(hist, o) {
     { key: 'load', label: t('Load (per core)'), color: COLOR.load, val: (s) => (s.load / cores) * 100, fmt: (v) => pct(v) },
   ];
   const netSeries = [
-    { key: 'rx', label: t('Masuk'), color: COLOR.rx, val: (s) => s.rx, fmt: rate },
-    { key: 'tx', label: t('Keluar'), color: COLOR.tx, val: (s) => s.tx, fmt: rate },
+    { key: 'rx', label: t('Masuk¦in'), color: COLOR.rx, val: (s) => s.rx, fmt: rate },
+    { key: 'tx', label: t('Keluar¦out'), color: COLOR.tx, val: (s) => s.tx, fmt: rate },
   ];
   const ioSeries = [
     { key: 'diskR', label: t('Baca'), color: COLOR.read, val: (s) => s.diskR, fmt: rate },

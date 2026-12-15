@@ -11,7 +11,7 @@ export default {
   'Tambah backup': 'Add backup',
   'Nama': 'Name',
   'Sumber': 'Source',
-  'Simpan': 'Keep',
+  'Simpan¦keep': 'Keep',
   'Terakhir': 'Last run',
   'Folder': 'Folder',
   'berjalan': 'running',
