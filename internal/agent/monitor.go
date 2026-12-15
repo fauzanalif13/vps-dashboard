@@ -49,14 +49,14 @@ type diskSample struct {
 
 // monRec is one point of the monitor history.
 type monRec struct {
-	S       Sample      `json:"s"`
-	MemUsed uint64      `json:"mu"`
-	MemTot  uint64      `json:"mt"`
-	Swap    uint64      `json:"sw"`
-	SwapTot uint64      `json:"st"`
-	MaxCPU  float64     `json:"xc"`
-	MaxMem  float64     `json:"xm"`
-	Ctrs    []ctrSample `json:"ctr,omitempty"`
+	S       Sample       `json:"s"`
+	MemUsed uint64       `json:"mu"`
+	MemTot  uint64       `json:"mt"`
+	Swap    uint64       `json:"sw"`
+	SwapTot uint64       `json:"st"`
+	MaxCPU  float64      `json:"xc"`
+	MaxMem  float64      `json:"xm"`
+	Ctrs    []ctrSample  `json:"ctr,omitempty"`
 	Disks   []diskSample `json:"dk,omitempty"`
 }
 

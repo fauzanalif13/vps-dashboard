@@ -144,31 +144,31 @@ type HostRow struct {
 
 // Report is everything the Source Monitoring page and the PDF show.
 type Report struct {
-	Range     string            `json:"range"`
-	Lang      string            `json:"lang"`
-	Since     int64             `json:"since"`
-	Until     int64             `json:"until"`
-	Server    string            `json:"server"`
-	Host      HostRow           `json:"host"`
-	Coverage  Coverage          `json:"coverage"`
-	Stats     map[string]Stat   `json:"stats"`
-	Series    []Point           `json:"series"`
-	Ctrs      []CtrAgg          `json:"containers"`
-	OutsideMem uint64           `json:"outsideMem"` // host memory not accounted to containers (avg)
-	Disks     []DiskAgg         `json:"disks"`
-	NetIn     uint64            `json:"netIn"`  // bytes moved in the range (estimated from rates)
-	NetOut    uint64            `json:"netOut"`
-	DiskRead  uint64            `json:"diskRead"`
-	DiskWrite uint64            `json:"diskWrite"`
-	SwapAvg   uint64            `json:"swapAvg"`
-	SwapMax   uint64            `json:"swapMax"`
-	CPUHigh   float64           `json:"cpuHighPct"` // % of samples with CPU above 80
-	MemHigh   float64           `json:"memHighPct"` // % of samples with memory above 85
-	Events    []EventRow        `json:"events"`
-	Procs     []ProcRow         `json:"procs"`
-	Storage   *Storage          `json:"storage,omitempty"`
-	Insights  []Insight         `json:"insights"`
-	Generated int64             `json:"generated"`
+	Range      string          `json:"range"`
+	Lang       string          `json:"lang"`
+	Since      int64           `json:"since"`
+	Until      int64           `json:"until"`
+	Server     string          `json:"server"`
+	Host       HostRow         `json:"host"`
+	Coverage   Coverage        `json:"coverage"`
+	Stats      map[string]Stat `json:"stats"`
+	Series     []Point         `json:"series"`
+	Ctrs       []CtrAgg        `json:"containers"`
+	OutsideMem uint64          `json:"outsideMem"` // host memory not accounted to containers (avg)
+	Disks      []DiskAgg       `json:"disks"`
+	NetIn      uint64          `json:"netIn"` // bytes moved in the range (estimated from rates)
+	NetOut     uint64          `json:"netOut"`
+	DiskRead   uint64          `json:"diskRead"`
+	DiskWrite  uint64          `json:"diskWrite"`
+	SwapAvg    uint64          `json:"swapAvg"`
+	SwapMax    uint64          `json:"swapMax"`
+	CPUHigh    float64         `json:"cpuHighPct"` // % of samples with CPU above 80
+	MemHigh    float64         `json:"memHighPct"` // % of samples with memory above 85
+	Events     []EventRow      `json:"events"`
+	Procs      []ProcRow       `json:"procs"`
+	Storage    *Storage        `json:"storage,omitempty"`
+	Insights   []Insight       `json:"insights"`
+	Generated  int64           `json:"generated"`
 }
 
 func percentile(vs []float64, p float64) float64 {
@@ -731,3 +731,10 @@ func (a *Agent) volumeUsers(ctx context.Context) map[string][]string {
 
 var _ = filepath.Join
 var _ = fmt.Sprintf
+
+func sortCtrByCPU(c []CtrAgg) {
+	sort.SliceStable(c, func(i, j int) bool { return c[i].CPUAvg > c[j].CPUAvg })
+}
+
+func hourOf(ts int64) int { return time.Unix(ts, 0).Hour() }
+func minOf(ts int64) int  { return time.Unix(ts, 0).Minute() }

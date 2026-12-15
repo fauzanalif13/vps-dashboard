@@ -97,6 +97,7 @@ type Agent struct {
 	audit   *Audit
 	docker  *Docker
 	metrics *Metrics
+	mon     *Monitor
 	backups *backupRunner
 	actions map[string]*Action
 	self    map[string]bool
@@ -141,9 +142,11 @@ func Run(opt Options) error {
 	}
 	a.docker = newDocker(opt.DockerSock)
 	a.metrics = newMetrics(a)
+	a.mon = newMonitor(a)
 	a.owners = newOwners(a.host("/etc"))
 	a.backups = newBackupRunner(a)
 	a.registerSystem()
+	a.registerMonitor()
 	a.registerDocker()
 	a.registerFiles()
 	a.registerDB()
@@ -156,6 +159,7 @@ func Run(opt Options) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	go a.metrics.loop(ctx)
+	go a.mon.loop(ctx)
 	go a.backups.loop(ctx)
 
 	ln, err := listenSocket(opt)

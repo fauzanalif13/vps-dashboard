@@ -187,8 +187,8 @@ func (a *Agent) providerListLocked(st *providerStore) map[string]any {
 	}
 	rHas, rTail := maskKey(st.Router.APIKey)
 	return map[string]any{
-		"active": st.Active,
-		"router": map[string]any{"baseURL": st.Router.BaseURL, "model": st.Router.Model, "hasKey": rHas, "keyTail": rTail},
+		"active":    st.Active,
+		"router":    map[string]any{"baseURL": st.Router.BaseURL, "model": st.Router.Model, "hasKey": rHas, "keyTail": rTail},
 		"providers": views,
 	}
 }
@@ -317,9 +317,9 @@ func (a *Agent) providerUse(id string) (any, error) {
 	}
 
 	if err := a.setClaudeEnv(map[string]string{
-		"ANTHROPIC_BASE_URL":    base,
-		"ANTHROPIC_AUTH_TOKEN":  key,
-		"ANTHROPIC_MODEL":       model,
+		"ANTHROPIC_BASE_URL":   base,
+		"ANTHROPIC_AUTH_TOKEN": key,
+		"ANTHROPIC_MODEL":      model,
 	}); err != nil {
 		return nil, err
 	}
