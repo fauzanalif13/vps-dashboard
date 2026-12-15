@@ -15,6 +15,9 @@ type monP struct {
 	Range   string `json:"range"`
 	Lang    string `json:"lang"`
 	Storage bool   `json:"storage"`
+	// Viewer's timezone (browser): report times render in it. Optional.
+	TZName string `json:"tzName"`
+	TZOff  int    `json:"tzOff"` // seconds east of UTC
 }
 
 func (a *Agent) registerMonitor() {
@@ -26,7 +29,7 @@ func (a *Agent) registerMonitor() {
 				if err := decode(p, &q); err != nil {
 					return nil, err
 				}
-				return a.buildReport(c.Ctx, reportOpt{Range: q.Range, Lang: q.Lang, Storage: q.Storage, Files: c.Role >= wire.RoleOperator})
+				return a.buildReport(c.Ctx, reportOpt{Range: q.Range, Lang: q.Lang, Storage: q.Storage, Files: c.Role >= wire.RoleOperator, TZName: q.TZName, TZOff: q.TZOff})
 			}},
 		// monitor.pdf: the same report as a downloadable PDF.
 		&Action{Name: "monitor.pdf", Min: wire.RoleViewer, Audit: auditSensitive, Method: http.MethodGet, Stream: true, Timeout: 2 * time.Minute,
@@ -36,12 +39,12 @@ func (a *Agent) registerMonitor() {
 				if err := decode(p, &q); err != nil {
 					return nil, err
 				}
-				r, err := a.buildReport(c.Ctx, reportOpt{Range: q.Range, Lang: q.Lang, Storage: true, Files: c.Role >= wire.RoleOperator})
+				r, err := a.buildReport(c.Ctx, reportOpt{Range: q.Range, Lang: q.Lang, Storage: true, Files: c.Role >= wire.RoleOperator, TZName: q.TZName, TZOff: q.TZOff})
 				if err != nil {
 					return nil, err
 				}
 				b := renderPDF(r)
-				name := fmt.Sprintf("source-monitoring-%s-%s.pdf", r.Range, time.Unix(r.Generated, 0).Format("20060102-1504"))
+				name := fmt.Sprintf("source-monitoring-%s-%s.pdf", r.Range, time.Unix(r.Generated, 0).In(r.Loc).Format("20060102-1504"))
 				h := c.W.Header()
 				h.Set("Content-Type", "application/pdf")
 				h.Set("Content-Length", strconv.Itoa(len(b)))

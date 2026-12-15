@@ -3,6 +3,7 @@ export default {
   'Docker': 'Docker',
   'Cache': 'Cache',
   'Berkas': 'Files',
+  'Pembersihan': 'Cleaning',
   'Pindai ulang': 'Rescan',
   'Bersih|kan.': 'Clean|up.',
   'Telusuri berkas dan data Docker yang bisa dihapus agar penyimpanan tetap lega. Pemindaian hanya membaca ukuran; penghapusan memakai daftar pembersihan yang aman, menjalankan di server, dan selalu meminta konfirmasi.': 'Browse files and Docker data that can be removed to keep storage free. Scanning only reads sizes; deletion uses a safe cleanup list, runs on the server, and always asks for confirmation.',

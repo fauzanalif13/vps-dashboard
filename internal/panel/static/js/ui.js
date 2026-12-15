@@ -264,6 +264,18 @@ const dtf = { format: (d) => (dtfs[locale()] ||= new Intl.DateTimeFormat(locale(
 export function dateTime(ts) { return ts ? dtf.format(new Date(ts)) : '–'; }
 export function unixTime(s) { return s ? dtf.format(new Date(s * 1000)) : '–'; }
 
+// Short name of the browser's timezone (WITA, UTC, GMT+8, …): shown next to
+// monitoring times so they read as local access time.
+export function tzName() {
+  try {
+    const z = new Intl.DateTimeFormat(locale(), { timeZoneName: 'short' }).formatToParts(new Date()).find((x) => x.type === 'timeZoneName');
+    return z ? z.value : '';
+  } catch { return ''; }
+}
+
+// Browser offset in seconds east of UTC (WITA = 28800), for server-rendered times.
+export function tzOffset() { return -new Date().getTimezoneOffset() * 60; }
+
 export function ago(ts) {
   if (!ts) return '–';
   const s = Math.round((Date.now() - ts) / 1000);
