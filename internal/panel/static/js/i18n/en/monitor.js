@@ -116,4 +116,6 @@ export default {
   'Lapisan tulis container': 'Container write layers',
   'Volume': 'Volumes',
   'Cache build': 'Build cache',
+  'Jam: {tz}': 'Time: {tz}',
+  'Semua jam memakai zona waktu akses ini': 'All times use this access timezone',
 };

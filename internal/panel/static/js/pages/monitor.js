@@ -1,4 +1,4 @@
-import { h, clear, icon, btn, act, poll, bytes, unixTime, duration, empty, loading, fail, seg, toast } from '../ui.js';
+import { h, clear, icon, btn, act, poll, bytes, unixTime, tzName, tzOffset, duration, empty, loading, fail, seg, toast } from '../ui.js';
 import { t, tr, getLang, locale, titleParts } from '../i18n.js';
 
 // Source Monitoring: what the VPS spent over 1 h … 30 days (CPU, memory,
@@ -126,6 +126,8 @@ export default function monitor(el, ctx) {
     controls, body);
 
   const pdfBtn = btn(t('Ekspor PDF'), { kind: 'primary', icon: 'download', onclick: () => exportPDF() });
+  // The server renders report/PDF times in the viewer's own timezone (WITA here).
+  const tzParams = () => ({ tzName: tzName(), tzOff: tzOffset() });
   const drawControls = () => clear(controls,
     seg(RANGES.map(([k, l]) => [k, t(l)]), range, (v) => { range = v; rep = null; renderBody(); load(); }),
     h('span', { class: 'spacer' }),
@@ -138,7 +140,7 @@ export default function monitor(el, ctx) {
     pdfBtn.disabled = true;
     toast(t('Menyusun PDF… ini bisa memakan waktu hingga setengah menit.'));
     try {
-      const params = { range, lang: getLang() };
+      const params = { range, lang: getLang(), ...tzParams() };
       const res = await fetch('/api/a/monitor.pdf?p=' + encodeURIComponent(JSON.stringify(params)), { credentials: 'same-origin', headers: { 'X-Requested-With': 'vpsdash' } });
       if (!res.ok) {
         const j = await res.json().catch(() => null);
@@ -163,7 +165,8 @@ export default function monitor(el, ctx) {
     clear(c,
       h('span', { class: 'chip mono' }, rep.host.name || rep.server),
       h('span', { class: 'chip' }, h('span', { class: 'dot ' + (cov.percent >= 90 ? 'ok' : 'warn') }), t('Data {p} dari rentang', { p: pct(cov.percent) })),
-      cov.points ? h('span', { class: 'chip' }, t('{n} titik data', { n: cov.points.toLocaleString(locale()) })) : null);
+      cov.points ? h('span', { class: 'chip' }, t('{n} titik data', { n: cov.points.toLocaleString(locale()) })) : null,
+      tzName() ? h('span', { class: 'chip', title: t('Semua jam memakai zona waktu akses ini') }, t('Jam: {tz}', { tz: tzName() })) : null);
   }
 
   function renderBody() {
@@ -214,7 +217,7 @@ export default function monitor(el, ctx) {
   const LEVEL = { crit: 'Kritis', warn: 'Perhatian', ok: 'Baik', info: 'Info' };
   function insightsCard(r) {
     return h('div', { class: 'card' },
-      h('div', { class: 'cardhead' }, h('h2', { class: 'grow' }, t('Insight')), h('span', { class: 'muted', style: { fontSize: '12px' } }, t('diperbarui {time}', { time: unixTime(r.generated) }))),
+      h('div', { class: 'cardhead' }, h('h2', { class: 'grow' }, t('Insight')), h('span', { class: 'muted', style: { fontSize: '12px' } }, t('diperbarui {time}', { time: unixTime(r.generated) + (tzName() ? ' ' + tzName() : '') }))),
       h('div', { class: 'stack', style: { gap: '10px' } }, r.insights.map((i) => h('div', { class: 'ins ' + i.level },
         h('div', { class: 'row', style: { gap: '10px', flexWrap: 'wrap' } }, h('span', { class: 'badge ' + (i.level === 'crit' ? 'bad' : i.level === 'warn' ? 'warn' : i.level === 'ok' ? 'ok' : '') }, t(LEVEL[i.level] || 'Info')), h('b', null, i.title)),
         h('p', { style: { margin: '6px 0 0' } }, i.text)))));
@@ -311,12 +314,12 @@ export default function monitor(el, ctx) {
     const my = ++seq;
     try {
       if (!rep) {
-        const quick = await act('monitor.report', { range, lang: getLang(), storage: false });
+        const quick = await act('monitor.report', { range, lang: getLang(), storage: false, ...tzParams() });
         if (my !== seq) return;
         rep = quick;
         renderBody();
       }
-      const full = await act('monitor.report', { range, lang: getLang(), storage: true });
+      const full = await act('monitor.report', { range, lang: getLang(), storage: true, ...tzParams() });
       if (my !== seq) return;
       rep = full;
       renderBody();
