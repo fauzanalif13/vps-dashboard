@@ -236,19 +236,27 @@ func L(lang, key string, a ...any) string {
 var idMonths = [...]string{"Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"}
 var enMonths = [...]string{"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"}
 
-func fmtTime(lang string, unix int64) string {
+// locOrLocal returns the viewer's location, or the server's when unset.
+func locOrLocal(loc *time.Location) *time.Location {
+	if loc == nil {
+		return time.Local
+	}
+	return loc
+}
+
+func fmtTime(lang string, unix int64, loc *time.Location) string {
 	if unix == 0 {
 		return "–"
 	}
-	t := time.Unix(unix, 0)
+	t := time.Unix(unix, 0).In(locOrLocal(loc))
 	if lang == "en" {
 		return fmt.Sprintf("%s %d, %d %02d:%02d", enMonths[t.Month()-1], t.Day(), t.Year(), t.Hour(), t.Minute())
 	}
 	return fmt.Sprintf("%d %s %d %02d:%02d", t.Day(), idMonths[t.Month()-1], t.Year(), t.Hour(), t.Minute())
 }
 
-func fmtDay(lang string, unix int64) string {
-	t := time.Unix(unix, 0)
+func fmtDay(lang string, unix int64, loc *time.Location) string {
+	t := time.Unix(unix, 0).In(locOrLocal(loc))
 	if lang == "en" {
 		return fmt.Sprintf("%s %d", enMonths[t.Month()-1], t.Day())
 	}
