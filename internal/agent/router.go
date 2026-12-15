@@ -119,6 +119,15 @@ func (a *Agent) registerRouter() {
 
 var modelRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$`)
 
+// routerSubdir is the AI Router folder relative to the home root
+// (VD_ROUTER_DIR, default "ai-router").
+func routerSubdir() string {
+	if d := strings.Trim(os.Getenv("VD_ROUTER_DIR"), "/"); d != "" {
+		return d
+	}
+	return "ai-router"
+}
+
 func (a *Agent) homeDir() string {
 	for _, r := range a.cfg.get().Roots {
 		if r.ID == "home" {
@@ -135,7 +144,7 @@ func (a *Agent) homeDir() string {
 // ---------- call logs ----------
 
 func (a *Agent) routerLogFiles() []string {
-	root := filepath.Join(a.homeDir(), "ai-router", "omniroute-data", "call_logs")
+	root := filepath.Join(a.homeDir(), routerSubdir(), "omniroute-data", "call_logs")
 	days, err := os.ReadDir(root)
 	if err != nil {
 		return nil
@@ -359,7 +368,7 @@ func (a *Agent) routerUsage(days int) map[string]any {
 	if days > 30 {
 		days = 30
 	}
-	root := filepath.Join(a.homeDir(), "ai-router", "omniroute-data", "call_logs")
+	root := filepath.Join(a.homeDir(), routerSubdir(), "omniroute-data", "call_logs")
 	byModel := map[string]*usageAgg{}
 	byProv := map[string]*usageAgg{}
 	total := &usageAgg{}

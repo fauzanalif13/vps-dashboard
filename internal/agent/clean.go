@@ -120,6 +120,15 @@ func (a *Agent) homeDirs() []string {
 	return out
 }
 
+// uploadsSubdir is the terminal upload folder relative to each home
+// directory (VD_UPLOADS_DIR, default "vpsdash-uploads").
+func uploadsSubdir() string {
+	if d := strings.Trim(os.Getenv("VD_UPLOADS_DIR"), "/"); d != "" {
+		return d
+	}
+	return "vpsdash-uploads"
+}
+
 func (a *Agent) homePaths(suffix string) []string {
 	var out []string
 	for _, h := range a.homeDirs() {
@@ -264,7 +273,7 @@ func (a *Agent) cleanScan(ctx context.Context) (map[string]any, error) {
 		cachePaths = append(cachePaths, h+"/.cache")
 		npmPaths = append(npmPaths, h+"/.npm/_cacache")
 		trashPaths = append(trashPaths, h+"/.local/share/Trash/files", h+"/.local/share/Trash/info")
-		uploadPaths = append(uploadPaths, h+"/vpsdash-uploads")
+		uploadPaths = append(uploadPaths, h+"/"+uploadsSubdir())
 	}
 	items = append(items,
 		a.item("user-cache", "Cache aplikasi (per pengguna)", "cache", cachePaths, true, true,
@@ -484,7 +493,7 @@ func (a *Agent) cleanPrune(c *Call, p json.RawMessage) (any, error) {
 		reclaimed += removeMatching(a.host("/tmp"), olderThan(time.Now().Add(-7*24*time.Hour)))
 		reclaimed += removeMatching(a.host("/var/tmp"), olderThan(time.Now().Add(-7*24*time.Hour)))
 	case "uploads":
-		for _, d := range a.homePaths("vpsdash-uploads") {
+		for _, d := range a.homePaths(uploadsSubdir()) {
 			reclaimed += removeMatching(a.host(d), olderThan(time.Now().Add(-30*24*time.Hour)))
 		}
 	case "logs":

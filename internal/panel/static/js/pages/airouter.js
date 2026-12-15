@@ -6,7 +6,7 @@ import { openDrawer } from './docker.js';
 // publishes that port on the VPS's Tailscale address.
 const PROJECT = 'ai-router';
 const PORT = 20128;
-const DIR = '~/ai-router';
+const DIR = '~/vps-system/ai-router';
 const ROUTERS = [
   { name: '9router', label: '9router', env: 'NR_INITIAL_PASSWORD', text: 'Router asli (JavaScript). Ringan, ±150 MB RAM.' },
   { name: 'omniroute', label: 'OmniRoute', env: 'OR_INITIAL_PASSWORD', text: 'Fork TypeScript dari 9router: lebih banyak provider, cache & kompresi token. ±500 MB RAM.' },
@@ -245,7 +245,7 @@ export default function airouter(el, ctx) {
           'Password awal ada di ', h('code', null, DIR + '/.env'), ' (', h('code', null, 'NR_INITIAL_PASSWORD'), ' untuk 9router, ', h('code', null, 'OR_INITIAL_PASSWORD'), ' untuk OmniRoute); ganti dari Settings masing-masing setelah login. ',
           'Provider, akun, dan API key disimpan terpisah per router, jadi setelah pindah, aplikasi (Claude Code, Cursor, Cline, dsb.) perlu API key dari router yang aktif.'),
         canOp && h('div', { class: 'row wrap', style: { gap: '8px' } },
-          btn('Buka folder data', { icon: 'folder', onclick: () => ctx.go('#/files?root=home&path=' + encodeURIComponent('ai-router')) })))));
+          btn('Buka folder data', { icon: 'folder', onclick: () => ctx.go('#/files?root=home&path=' + encodeURIComponent('vps-system/ai-router')) })))));
 
   const byName = (n) => (list || []).find((c) => c.name === n);
 

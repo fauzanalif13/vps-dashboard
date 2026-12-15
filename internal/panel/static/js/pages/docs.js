@@ -122,7 +122,7 @@ const SECTIONS = [
         ['Pemakaian AI kosong', 'Belum ada request pada rentang itu, atau router yang aktif 9router.'],
         ['Build dashboard gagal', 'docker logs vpsdash_sync; jalankan go test ./... dan docker compose build.'],
       ]),
-      pre('docker ps\ndocker logs --tail 100 vpsdash_panel\ndocker logs --tail 100 vpsdash_sync\nsystemctl --user status vpsdash-term\ncd ~/ai-router && ./switch.sh'),
+      pre('docker ps\ndocker logs --tail 100 vpsdash_panel\ndocker logs --tail 100 vpsdash_sync\nsystemctl --user status vpsdash-term\ncd ~/vps-system/ai-router && ./switch.sh'),
     ],
   },
 ];

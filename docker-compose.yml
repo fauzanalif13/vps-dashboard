@@ -44,6 +44,8 @@ services:
       VD_HOME_DIR: ${VD_HOME_DIR:-/home}
       VD_BACKUP_DIR: ${VD_BACKUP_DIR:-}
       VD_PROTECTED: ${VD_PROTECTED:-}
+      VD_ROUTER_DIR: ${VD_ROUTER_DIR:-}
+      VD_UPLOADS_DIR: ${VD_UPLOADS_DIR:-}
       TZ: ${VD_TZ:-UTC}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
