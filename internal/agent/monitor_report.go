@@ -169,6 +169,7 @@ type Report struct {
 	Storage    *Storage        `json:"storage,omitempty"`
 	Insights   []Insight       `json:"insights"`
 	Generated  int64           `json:"generated"`
+	Loc        *time.Location  `json:"-"` // viewer's timezone: all rendered times use it
 }
 
 func percentile(vs []float64, p float64) float64 {
@@ -249,7 +250,15 @@ type reportOpt struct {
 	Lang    string
 	Storage bool // include the (slower, cached) storage scan
 	Files   bool // may list file paths (operator and above)
+	// Viewer's timezone (from the browser). Optional: zero values keep the
+	// server's local zone. TZOff is seconds east of UTC.
+	TZName string
+	TZOff  int
 }
+
+// zoneRe keeps the browser-supplied zone label short and printable (WITA, UTC,
+// GMT+8, …): it is written verbatim into the PDF.
+var zoneRe = regexp.MustCompile(`^[A-Za-z0-9+\-/]{1,16}$`)
 
 func (a *Agent) buildReport(ctx context.Context, o reportOpt) (*Report, error) {
 	dur, ok := monRanges[o.Range]
@@ -279,6 +288,11 @@ func (a *Agent) buildReport(ctx context.Context, o reportOpt) (*Report, error) {
 	r := &Report{Range: o.Range, Lang: o.Lang, Since: since.Unix(), Until: now.Unix(), Server: a.cfg.get().ServerName,
 		Generated: now.Unix(), Stats: map[string]Stat{}, Series: []Point{}, Ctrs: []CtrAgg{}, Disks: []DiskAgg{}, Events: []EventRow{}, Procs: []ProcRow{}, Insights: []Insight{}}
 	r.Host = HostRow{CPUs: int(cores), CPUName: cpuModel, MemTot: mem.Total, SwapTot: mem.SwapTotal, Zone: now.Format("MST")}
+	r.Loc = time.Local
+	if zoneRe.MatchString(o.TZName) && o.TZOff >= -14*3600 && o.TZOff <= 14*3600 {
+		r.Loc = time.FixedZone(o.TZName, o.TZOff)
+		r.Host.Zone = o.TZName
+	}
 	r.Host.Name, _ = host["hostname"].(string)
 	r.Host.OS, _ = host["os"].(string)
 	r.Host.Kernel, _ = host["kernel"].(string)
@@ -735,6 +749,3 @@ var _ = fmt.Sprintf
 func sortCtrByCPU(c []CtrAgg) {
 	sort.SliceStable(c, func(i, j int) bool { return c[i].CPUAvg > c[j].CPUAvg })
 }
-
-func hourOf(ts int64) int { return time.Unix(ts, 0).Hour() }
-func minOf(ts int64) int  { return time.Unix(ts, 0).Minute() }

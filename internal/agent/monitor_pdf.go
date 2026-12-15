@@ -297,9 +297,10 @@ func (l *layout) lineChart(title string, pts []Point, series []lineSeries, fixed
 
 func chartTimeLabel(r *Report, ts int64) string {
 	if r.Until-r.Since > 2*86400 {
-		return fmtDay(r.Lang, ts)
+		return fmtDay(r.Lang, ts, r.Loc)
 	}
-	return fmt.Sprintf("%02d:%02d", hourOf(ts), minOf(ts))
+	t := time.Unix(ts, 0).In(locOrLocal(r.Loc))
+	return fmt.Sprintf("%02d:%02d", t.Hour(), t.Minute())
 }
 
 func niceCeil(v float64) float64 {
@@ -346,14 +347,14 @@ func renderPDF(r *Report) []byte {
 	if srv == "" {
 		srv = r.Host.Name
 	}
-	l.p.Text(pgMargin, l.py(98), 9, false, pdf.RGB(207, 255, 74), srv+"  ·  "+fmtTime(lang, r.Since)+"  –  "+fmtTime(lang, r.Until)+" ("+r.Host.Zone+")")
+	l.p.Text(pgMargin, l.py(98), 9, false, pdf.RGB(207, 255, 74), srv+"  ·  "+fmtTime(lang, r.Since, r.Loc)+"  –  "+fmtTime(lang, r.Until, r.Loc)+" ("+r.Host.Zone+")")
 	l.y = 134
 	l.kv([][2]string{
 		{L(lang, "server"), srv},
 		{L(lang, "range"), rl},
-		{L(lang, "period"), fmtTime(lang, r.Since) + " – " + fmtTime(lang, r.Until) + " (" + r.Host.Zone + ")"},
+		{L(lang, "period"), fmtTime(lang, r.Since, r.Loc) + " – " + fmtTime(lang, r.Until, r.Loc) + " (" + r.Host.Zone + ")"},
 		{L(lang, "coverage"), L(lang, "coverageV", fmtPct(r.Coverage.Percent), r.Coverage.Points)},
-		{L(lang, "generated"), fmtTime(lang, r.Generated)},
+		{L(lang, "generated"), fmtTime(lang, r.Generated, r.Loc)},
 	})
 
 	l.h1(L(lang, "s_summary"))
@@ -406,7 +407,7 @@ func renderPDF(r *Report) []byte {
 		if !ok {
 			continue
 		}
-		rows = append(rows, []string{L(lang, "m_"+m.key), m.f(st.Avg), m.f(st.P95), m.f(st.Max), fmtTime(lang, st.MaxAt)})
+		rows = append(rows, []string{L(lang, "m_"+m.key), m.f(st.Avg), m.f(st.P95), m.f(st.Max), fmtTime(lang, st.MaxAt, r.Loc)})
 	}
 	if len(rows) > 0 {
 		l.table([]col{{L(lang, "c_metric"), 3, false}, {L(lang, "c_avg"), 2, true}, {L(lang, "c_p95"), 2, true}, {L(lang, "c_peak"), 2, true}, {L(lang, "c_peakat"), 3.2, true}}, rows)
@@ -587,7 +588,7 @@ func renderPDF(r *Report) []byte {
 			if i >= 40 {
 				break
 			}
-			er = append(er, []string{fmtTime(lang, e.T), e.Name, L(lang, "ev_"+e.Kind), e.Detail})
+			er = append(er, []string{fmtTime(lang, e.T, r.Loc), e.Name, L(lang, "ev_"+e.Kind), e.Detail})
 		}
 		l.table([]col{{L(lang, "t_time"), 2.4, false}, {L(lang, "t_ctr"), 2.6, false}, {L(lang, "t_event"), 2, false}, {L(lang, "t_detail"), 3.2, false}}, er)
 		if len(r.Events) > 40 {

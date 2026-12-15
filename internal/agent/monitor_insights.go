@@ -28,7 +28,7 @@ func (r *Report) buildInsights() []Insight {
 	} else if mem.Max >= 75 || mem.Avg >= 70 {
 		lvl, tk = "warn", "i_mem_warn_t"
 	}
-	text := L(lang, "i_mem", fmtPct(mem.Avg), fmtPct(mem.P95), fmtPct(mem.Max), fmtTime(lang, mem.MaxAt), fmtPct(r.MemHigh))
+	text := L(lang, "i_mem", fmtPct(mem.Avg), fmtPct(mem.P95), fmtPct(mem.Max), fmtTime(lang, mem.MaxAt, r.Loc), fmtPct(r.MemHigh))
 	var tops []string
 	byMem := append([]CtrAgg(nil), r.Ctrs...)
 	sort.Slice(byMem, func(i, j int) bool { return byMem[i].MemAvg > byMem[j].MemAvg })
@@ -65,7 +65,7 @@ func (r *Report) buildInsights() []Insight {
 		lvl, tk = "warn", "i_cpu_warn_t"
 		bad++
 	}
-	text = L(lang, "i_cpu", fmtPct(cpu.Avg), fmtPct(cpu.P95), fmtPct(cpu.Max), fmtTime(lang, cpu.MaxAt), fmtPct(r.CPUHigh))
+	text = L(lang, "i_cpu", fmtPct(cpu.Avg), fmtPct(cpu.P95), fmtPct(cpu.Max), fmtTime(lang, cpu.MaxAt, r.Loc), fmtPct(r.CPUHigh))
 	tops = nil
 	byCPU := append([]CtrAgg(nil), r.Ctrs...)
 	sort.Slice(byCPU, func(i, j int) bool { return byCPU[i].CPUAvg > byCPU[j].CPUAvg })
