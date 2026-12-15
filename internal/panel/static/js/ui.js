@@ -1,5 +1,6 @@
 // Small DOM and API helpers. Everything is built with textContent, never
 // innerHTML, so data from the server can't inject markup.
+import { t, tr, locale } from './i18n.js';
 
 export function h(tag, props, ...kids) {
   const el = document.createElement(tag);
@@ -80,6 +81,7 @@ const P = {
   extract: 'M6 3h12v18H6zM9 14l3 3 3-3M12 9v8',
   layers: 'M12 3 2 8l10 5 10-5zM2 13l10 5 10-5M2 18l10 5 10-5',
   network: 'M12 3v6M5 21v-6h14v6M12 9v6M3 21h4M10 21h4M17 21h4',
+  monitor: 'M3 5h18v12H3zM8 21h8M12 17v4M6 11h3l2-3 2 5 2-2h3',
   broom: 'M9.06 11.9l8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.07M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z',
 };
 
@@ -128,13 +130,13 @@ export async function api(path, { method = 'GET', body } = {}) {
     opts.body = JSON.stringify(body);
   }
   let res;
-  try { res = await fetch(path, opts); } catch { throw new ApiError(0, 'Tidak bisa menghubungi server. Apakah Tailscale/tunnel SSH masih tersambung?'); }
+  try { res = await fetch(path, opts); } catch { throw new ApiError(0, t('Tidak bisa menghubungi server. Apakah Tailscale/tunnel SSH masih tersambung?')); }
   let data = null;
   const ct = res.headers.get('Content-Type') || '';
   if (ct.includes('json')) data = await res.json().catch(() => null);
   if (!res.ok) {
     if (res.status === 401 && !path.startsWith('/api/login') && !path.startsWith('/api/enroll')) onUnauthorized();
-    throw new ApiError(res.status, (data && data.error) || `Galat ${res.status}`);
+    throw new ApiError(res.status, (data && data.error) ? tr(data.error) : t('Galat {n}', { n: res.status }));
   }
   return data;
 }
@@ -172,8 +174,8 @@ export function closeOverlays() { for (const c of [...overlays]) { try { c(); } 
 
 // choose opens a searchable picker in a modal. Used by model/provider buttons:
 // a button shows the current choice, and clicking it opens this list.
-export function choose({ title, items, value, onPick, empty = 'Tidak ada pilihan.' }) {
-  const search = h('input', { class: 'field', placeholder: 'Cari…', autocomplete: 'off', spellcheck: 'false' });
+export function choose({ title, items, value, onPick, empty = t('Tidak ada pilihan.') }) {
+  const search = h('input', { class: 'field', placeholder: t('Cari…'), autocomplete: 'off', spellcheck: 'false' });
   const list = h('div', { class: 'choose-list' });
   const m = modal({ title, body: h('div', { class: 'form' }, search, list) });
   const draw = () => {
@@ -197,7 +199,7 @@ export function modal({ title, body, actions = [], size = '', onClose }) {
   const esc = (e) => { if (e.key === 'Escape') close(); };
   const foot = actions.length ? h('footer', null, actions.map((a) => (typeof a === 'function' ? a(close) : a))) : null;
   const m = h('div', { class: 'modal ' + size, role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
-    h('header', null, h('h2', { class: 'grow' }, title), iconBtn('close', 'Tutup', close)),
+    h('header', null, h('h2', { class: 'grow' }, title), iconBtn('close', t('Tutup'), close)),
     h('div', { class: 'body' }, body), foot);
   const back = h('div', { class: 'modal-back', onmousedown: (e) => { if (e.target === back) close(); } }, m);
   document.body.appendChild(back);
@@ -207,7 +209,7 @@ export function modal({ title, body, actions = [], size = '', onClose }) {
   return { close, el: m };
 }
 
-export function confirmDialog({ title, text, ok = 'Lanjutkan', danger = false, typeToConfirm }) {
+export function confirmDialog({ title, text, ok = t('Lanjutkan'), danger = false, typeToConfirm }) {
   return new Promise((resolve) => {
     let done = false;
     const input = typeToConfirm ? h('input', { class: 'field', placeholder: typeToConfirm, autocomplete: 'off', spellcheck: 'false' }) : null;
@@ -216,8 +218,8 @@ export function confirmDialog({ title, text, ok = 'Lanjutkan', danger = false, t
     const m = modal({
       title,
       body: h('div', { class: 'stack' }, h('p', { style: { margin: 0 } }, text),
-        input && h('label', { class: 'lbl' }, h('span', null, 'Ketik ', h('code', null, typeToConfirm), ' untuk konfirmasi'), input)),
-      actions: [(close) => btn('Batal', { onclick: () => finish(false, close) }), (close) => { okBtn.onclick = () => { if (input && input.value !== typeToConfirm) { input.focus(); return; } finish(true, close); }; return okBtn; }],
+        input && h('label', { class: 'lbl' }, h('span', null, t('Ketik '), h('code', null, typeToConfirm), t(' untuk konfirmasi')), input)),
+      actions: [(close) => btn(t('Batal'), { onclick: () => finish(false, close) }), (close) => { okBtn.onclick = () => { if (input && input.value !== typeToConfirm) { input.focus(); return; } finish(true, close); }; return okBtn; }],
       onClose: () => { if (!done) resolve(false); },
     });
     if (input) input.addEventListener('keydown', (e) => { if (e.key === 'Enter') okBtn.click(); });
@@ -225,7 +227,7 @@ export function confirmDialog({ title, text, ok = 'Lanjutkan', danger = false, t
   });
 }
 
-export function promptDialog({ title, label, value = '', ok = 'Simpan', hint }) {
+export function promptDialog({ title, label, value = '', ok = t('Simpan'), hint }) {
   return new Promise((resolve) => {
     let done = false;
     const input = h('input', { class: 'field', value, spellcheck: 'false', autocomplete: 'off' });
@@ -233,7 +235,7 @@ export function promptDialog({ title, label, value = '', ok = 'Simpan', hint }) 
     const m = modal({
       title,
       body: h('label', { class: 'lbl' }, label, input, hint && h('span', { class: 'hint' }, hint)),
-      actions: [(close) => btn('Batal', { onclick: () => { done = true; resolve(null); close(); } }), (close) => btn(ok, { kind: 'primary', icon: 'check', onclick: () => go(close) })],
+      actions: [(close) => btn(t('Batal'), { onclick: () => { done = true; resolve(null); close(); } }), (close) => btn(ok, { kind: 'primary', icon: 'check', onclick: () => go(close) })],
       onClose: () => { if (!done) resolve(null); },
     });
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(m.close); } });
@@ -257,25 +259,26 @@ export function bytesParts(n) {
   return [v, u || ''];
 }
 
-const dtf = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+const dtfs = {};
+const dtf = { format: (d) => (dtfs[locale()] ||= new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short' })).format(d) };
 export function dateTime(ts) { return ts ? dtf.format(new Date(ts)) : '–'; }
 export function unixTime(s) { return s ? dtf.format(new Date(s * 1000)) : '–'; }
 
 export function ago(ts) {
   if (!ts) return '–';
   const s = Math.round((Date.now() - ts) / 1000);
-  if (s < 60) return 'baru saja';
-  if (s < 3600) return Math.floor(s / 60) + ' mnt lalu';
-  if (s < 86400) return Math.floor(s / 3600) + ' jam lalu';
-  if (s < 86400 * 30) return Math.floor(s / 86400) + ' hari lalu';
+  if (s < 60) return t('baru saja');
+  if (s < 3600) return t('{n} mnt lalu', { n: Math.floor(s / 60) });
+  if (s < 86400) return t('{n} jam lalu', { n: Math.floor(s / 3600) });
+  if (s < 86400 * 30) return t('{n} hari lalu', { n: Math.floor(s / 86400) });
   return dtf.format(new Date(ts));
 }
 
 export function duration(sec) {
   const d = Math.floor(sec / 86400), hh = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
-  if (d) return `${d} hr ${hh} j`;
-  if (hh) return `${hh} j ${m} m`;
-  return `${m} m`;
+  if (d) return t('{d} hr {h} j', { d, h: hh });
+  if (hh) return t('{h} j {m} m', { h: hh, m });
+  return t('{m} m', { m });
 }
 
 export function pct(n) { return n == null ? '–' : (n < 10 ? n.toFixed(1) : Math.round(n)) + '%'; }

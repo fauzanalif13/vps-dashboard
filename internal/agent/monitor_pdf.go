@@ -153,6 +153,7 @@ func (l *layout) table(cols []col, rows [][]string) {
 
 // kv draws label/value pairs in two columns.
 func (l *layout) kv(rows [][2]string) {
+	l.need(float64(len(rows))*14.5 + 8)
 	for _, r := range rows {
 		l.need(15)
 		l.text(pgMargin, 8.6, true, cMuted, r[0])
@@ -345,7 +346,7 @@ func renderPDF(r *Report) []byte {
 	if srv == "" {
 		srv = r.Host.Name
 	}
-	l.p.Text(pgMargin, l.py(98), 9, false, pdf.RGB(207, 255, 74), srv+"  ·  "+fmtTime(lang, r.Since)+"  →  "+fmtTime(lang, r.Until)+" ("+r.Host.Zone+")")
+	l.p.Text(pgMargin, l.py(98), 9, false, pdf.RGB(207, 255, 74), srv+"  ·  "+fmtTime(lang, r.Since)+"  –  "+fmtTime(lang, r.Until)+" ("+r.Host.Zone+")")
 	l.y = 134
 	l.kv([][2]string{
 		{L(lang, "server"), srv},
