@@ -1,3 +1,39 @@
-// English strings for common. Key = the Indonesian source string used in t().
+// English strings shared by the shell (sidebar, header, sign-in) and ui.js helpers. Key = the Indonesian source string used in t().
 export default {
+  // sidebar and header
+  'Platform': 'Platform', 'Data': 'Data', 'Admin': 'Admin',
+  'Ringkasan': 'Overview', 'Source Monitoring': 'Source Monitoring', 'Monitoring': 'Monitoring',
+  'File': 'Files', 'Cleaning': 'Cleaning', 'Database': 'Database', 'Terminal': 'Terminal', 'AI Router': 'AI Router',
+  'Backup': 'Backups', 'Aktivitas': 'Activity', 'Dokumentasi': 'Documentation', 'Pengaturan': 'Settings',
+  'Menu utama': 'Main menu', 'Navigasi cepat': 'Quick navigation', 'Menu': 'Menu', 'Panel server': 'Server panel',
+  'Bahasa': 'Language',
+  'Masuk sebagai ': 'Signed in as ', 'Mode terang': 'Light mode', 'Mode gelap': 'Dark mode', 'Pasang aplikasi': 'Install app',
+  'Akun saya': 'My account', 'Keluar': 'Sign out', 'Buka/tutup menu': 'Open/close menu',
+  'Tidak ada koneksi. Menunggu jaringan/Tailscale…': 'No connection. Waiting for the network/Tailscale…',
+  'Sesi berakhir. Silakan masuk lagi.': 'Your session ended. Please sign in again.',
+  // sign-in, setup, 2FA
+  'Panel server pribadi': 'Personal server panel',
+  'Masuk': 'Sign in', 'Masuk |dulu.': 'Sign |in.',
+  'Nama pengguna': 'Username', 'Password': 'Password', 'Kode autentikator': 'Authenticator code',
+  'Dari Google Authenticator, Aegis, 1Password, dsb.': 'From Google Authenticator, Aegis, 1Password, etc.',
+  'Akun ini belum punya aplikasi autentikator.': 'This account has no authenticator app yet.',
+  'Masukkan kode 6 angka dari aplikasi autentikator.': 'Enter the 6-digit code from your authenticator app.',
+  'Buat admin': 'Create admin', 'Mulai |di sini.': 'Start |here.',
+  'Kedua password tidak sama.': 'The two passwords do not match.',
+  'Admin dibuat. Langkah terakhir: pasang autentikator.': 'Admin created. Last step: set up an authenticator.',
+  'Belum ada admin. Token setup ada di log container: ': 'No admin yet. The setup token is in the container log: ',
+  'Token setup': 'Setup token', 'Nama pengguna admin': 'Admin username', 'Minimal 10 karakter.': 'At least 10 characters.', 'Ulangi password': 'Repeat password',
+  'Aktifkan & masuk': 'Activate & sign in', 'Autentikator aktif.': 'Authenticator enabled.',
+  'Pindai QR ini dengan aplikasi autentikator, lalu masukkan kodenya.': 'Scan this QR code with your authenticator app, then enter the code.',
+  'Kode QR autentikator': 'Authenticator QR code', 'Tidak bisa memindai? Masukkan kunci manual': 'Can\'t scan? Enter the key manually',
+  'Kode 6 angka': '6-digit code', 'Pasang |2FA.': 'Set up |2FA.',
+  'Tidak |tersambung.': 'Not |connected.', 'Coba lagi': 'Try again',
+  // ui.js helpers
+  'Tidak bisa menghubungi server. Apakah Tailscale/tunnel SSH masih tersambung?': 'Cannot reach the server. Is Tailscale / the SSH tunnel still connected?',
+  'Galat {n}': 'Error {n}',
+  'Tidak ada pilihan.': 'No options.', 'Cari…': 'Search…', 'Tutup': 'Close',
+  'Lanjutkan': 'Continue', 'Batal': 'Cancel', 'Simpan': 'Save',
+  'Ketik ': 'Type ', ' untuk konfirmasi': ' to confirm',
+  'baru saja': 'just now', '{n} mnt lalu': '{n} min ago', '{n} jam lalu': '{n} h ago', '{n} hari lalu': '{n} d ago',
+  '{d} hr {h} j': '{d}d {h}h', '{h} j {m} m': '{h}h {m}m', '{m} m': '{m}m',
 };
