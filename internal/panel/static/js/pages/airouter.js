@@ -1,5 +1,6 @@
 import { h, clear, icon, btn, iconBtn, act, poll, api, choose, bytes, pct, empty, loading, toast, fail, confirmDialog, can } from '../ui.js';
 import { openDrawer } from './docker.js';
+import aiKeys from './airouter-keys.js';
 
 // ~/vps-system/ai-router (compose project ai-router): OmniRoute on
 // 127.0.0.1:20128; ai-router_forward publishes that port on the VPS's
@@ -30,9 +31,9 @@ function copyRow(label, value) {
   const copy = async () => {
     try { await navigator.clipboard.writeText(value); toast('Disalin: ' + value); } catch { toast('Tidak bisa menyalin; salin manual.', true); }
   };
-  return h('div', { class: 'row wrap', style: { gap: '10px', alignItems: 'center' } },
-    h('span', { class: 'muted', style: { minWidth: '120px' } }, label),
-    h('code', { class: 'mono grow ellipsis', title: value }, value),
+  return h('div', { class: 'ar-kv' },
+    h('span', { class: 'muted' }, label),
+    h('code', { class: 'mono', title: value }, value),
     iconBtn('copy', 'Salin', copy, { sm: true }));
 }
 
@@ -42,7 +43,8 @@ export default function airouter(el, ctx) {
   const base = `http://${routerHost()}:${PORT}`;
   const tbody = h('tbody');
   const summary = h('span', { class: 'muted' });
-  const picker = h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '12px' } });
+  const picker = h('div', { class: 'ar-grid' });
+  const toggleBtn = h('span');
   const activeLabel = h('em', null, '…');
   let list = null;
   let busy = false;
@@ -205,56 +207,54 @@ export default function airouter(el, ctx) {
   }
 
 
-  el.append(
-    h('div', { class: 'head' }, h('h1', { class: 'display md' }, 'AI Router ', activeLabel),
-      h('div', { class: 'chips' },
+  const card = (title, aside, ...body) => h('div', { class: 'card flat' },
+    h('div', { class: 'cardhead' }, h('h2', null, title), aside),
+    h('div', { class: 'ar-body' }, ...body));
+
+  el.append(h('div', { class: 'ar' },
+    h('div', { class: 'head', style: { margin: '8px 0 10px' } }, h('h1', { class: 'display md' }, 'AI Router ', activeLabel),
+      h('div', { class: 'chips' }, toggleBtn,
         h('a', { class: 'btn primary', href: base + '/', target: '_blank', rel: 'noopener noreferrer' }, h('span', { class: 'bi' }, icon('link', 16)), 'Buka dashboard router'))),
-    h('div', { class: 'card flat' },
-      h('div', { class: 'cardhead' }, h('h2', null, 'Router'), h('span', { class: 'muted' }, 'OmniRoute di alamat Tailscale VPS')),
-      picker),
-    canAdmin && h('div', { class: 'card flat', style: { marginTop: '16px' } },
-      h('div', { class: 'cardhead' }, h('h2', null, 'API Key AI native')),
-      h('p', { class: 'muted', style: { margin: '0 0 10px', fontSize: '13px' } },
-        'Pakai penyedia AI langsung (OpenAI, Anthropic, Kimi, DeepSeek, atau Custom) tanpa lewat OmniRoute. Key disimpan di server dan tidak pernah dikirim ke browser.'),
-      btn('Atur API Key AI', { icon: 'key', onclick: () => ctx.go('#/settings/ai') })),
-    h('div', { class: 'card flat', style: { marginTop: '16px' } },
-      h('div', { class: 'cardhead' }, h('h2', null, 'Model Claude Code'), modelNow),
-      canAdmin
-        ? [h('div', { class: 'row wrap', style: { gap: '10px', alignItems: 'center' } }, provBtn, modelBtn, saveModelBtn),
-          h('p', { class: 'muted', style: { margin: '6px 0 0', fontSize: '13px' } },
+    card('Router', h('small', null, 'OmniRoute di alamat Tailscale VPS'), picker),
+    canAdmin && h('div', { class: 'card flat' },
+      h('div', { class: 'cardhead' }, h('h2', null, 'API Key AI'),
+        h('small', null, 'OpenAI, Anthropic, Kimi, DeepSeek, atau Custom — tanpa lewat OmniRoute')),
+      aiKeys()),
+    card('Model Claude Code', modelNow,
+      ...(canAdmin
+        ? [h('div', { class: 'ar-model' }, provBtn, modelBtn, saveModelBtn),
+          h('p', { class: 'ar-note' },
             'Hanya provider yang sudah diisi API key-nya yang muncul. Pilihan ditulis ke ~/.claude/settings.json (ANTHROPIC_MODEL) dan berlaku untuk sesi Claude Code baru; sesi yang sedang berjalan tidak berubah. Menambah provider/model baru tetap lewat OmniRoute.'),
           modelsNote]
-        : h('p', { class: 'muted' }, 'Hanya admin yang bisa mengubah model Claude Code.')),
-    h('div', { class: 'card flat', style: { marginTop: '16px' } },
+        : [h('p', { class: 'muted' }, 'Hanya admin yang bisa mengubah model Claude Code.')])),
+    h('div', { class: 'card flat' },
       h('div', { class: 'cardhead' }, h('h2', null, 'Pemakaian AI'),
-        h('div', { class: 'row', style: { gap: '8px', alignItems: 'center' } }, usageHead, daysSel)),
+        h('div', { class: 'row', style: { gap: '8px', marginLeft: 'auto' } }, usageHead, daysSel)),
       h('div', { class: 'tablewrap' }, h('table', { class: 't' },
         h('thead', null, h('tr', null,
           h('th', null, 'Provider'), h('th', null, 'Model'), h('th', { class: 'num' }, 'Permintaan'),
           h('th', { class: 'num' }, 'Masuk'), h('th', { class: 'num' }, 'Keluar'), h('th', { class: 'num' }, 'Cache'),
           h('th', { class: 'num' }, 'Rata-rata'), h('th', null, 'Terakhir'))),
         usageBody))),
-    h('div', { class: 'card flat', style: { marginTop: '16px' } },
+    h('div', { class: 'card flat' },
       h('div', { class: 'cardhead' }, h('h2', null, 'Container'), summary),
       h('div', { class: 'tablewrap' }, h('table', { class: 't' },
         h('thead', null, h('tr', null, h('th', null, 'Nama'), h('th', { class: 'hide-sm' }, 'Image'), h('th', null, 'Status'), h('th', { class: 'num' }, 'CPU'), h('th', { class: 'num' }, 'Memori'), h('th', { class: 'act' }, ''))),
         tbody))),
-    h('div', { class: 'card flat', style: { marginTop: '16px' } },
-      h('div', { class: 'cardhead' }, h('h2', null, 'Akses')),
-      h('div', { style: { display: 'flex', flexDirection: 'column', gap: '10px', padding: '4px 0' } },
-        copyRow('Dashboard', base + '/'),
-        copyRow('Base URL API', base + '/v1'),
-        h('p', { class: 'muted', style: { margin: '6px 0 0' } },
-          'Hanya bisa dibuka dari perangkat yang login ke Tailscale yang sama (tidak terbuka ke internet). ',
-          'Password awal ada di ', h('code', null, DIR + '/.env'), ' (', h('code', null, 'OR_INITIAL_PASSWORD'), '); ganti dari Settings OmniRoute setelah login.'),
-        canOp && h('div', { class: 'row wrap', style: { gap: '8px' } },
-          btn('Buka folder data', { icon: 'folder', onclick: () => ctx.go('#/files?root=home&path=' + encodeURIComponent('vps-system/ai-router')) })))));
+    card('Akses', null,
+      copyRow('Dashboard', base + '/'),
+      copyRow('Base URL API', base + '/v1'),
+      h('p', { class: 'ar-note' },
+        'Hanya bisa dibuka dari perangkat yang login ke Tailscale yang sama (tidak terbuka ke internet). ',
+        'Password awal ada di ', h('code', null, DIR + '/.env'), ' (', h('code', null, 'OR_INITIAL_PASSWORD'), '); ganti dari Settings OmniRoute setelah login.'),
+      canOp && h('div', { class: 'ar-actions' },
+        btn('Buka folder data', { icon: 'folder', onclick: () => ctx.go('#/files?root=home&path=' + encodeURIComponent('vps-system/ai-router')) })))));
 
   const byName = (n) => (list || []).find((c) => c.name === n);
 
   const power = async (c, op) => {
     const label = op === 'restart' ? 'Restart' : op === 'stop' ? 'Hentikan' : 'Jalankan';
-    if (op !== 'start' && !(await confirmDialog({ title: `${label} ${c.name}?`, text: c.name === 'ai-router_forward' ? 'Akses lewat Tailscale ke router akan terputus.' : 'Permintaan AI yang sedang berjalan akan terputus.', ok: label, danger: op === 'stop' }))) return;
+    if (op !== 'start' && !(await confirmDialog({ title: `${label} ${c.name}?`, text: c.name === 'ai-router_forward' ? 'Akses lewat Tailscale ke router akan terputus.' : c.name === 'omniroute' ? 'OmniRoute dimatikan: Claude Code yang memakai router tidak bisa menjawab sampai diaktifkan lagi atau dialihkan ke API Key AI lain. Data tetap aman.' : 'Permintaan AI yang sedang berjalan akan terputus.', ok: label, danger: op === 'stop' }))) return;
     try {
       toast(`${label} ${c.name}…`);
       await act('docker.power', { name: c.name, op });
@@ -274,14 +274,18 @@ export default function airouter(el, ctx) {
     clear(picker, ROUTERS.map((r) => {
       const c = byName(r.name);
       const on = active === r;
-      return h('div', { class: 'card', style: { margin: 0, padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px', outline: on ? '2px solid var(--accent)' : 'none' } },
-        h('div', { class: 'row', style: { gap: '8px', alignItems: 'center' } },
-          h('span', { class: 'dot ' + (c ? stateDot(c) : 'bad') }), h('b', { class: 'grow' }, r.label),
-          on && h('span', { class: 'badge accent' }, 'aktif')),
-        h('span', { class: 'muted', style: { fontSize: '13px' } }, r.text),
+      return h('div', { class: 'ar-tile' + (on ? ' on' : '') },
+        h('div', { class: 'top' },
+          h('span', { class: 'dot ' + (c ? stateDot(c) : 'bad') }), h('b', null, r.label),
+          h('span', { class: 'badge ' + (on ? 'accent' : '') }, on ? 'aktif' : 'nonaktif')),
+        h('span', { class: 'ar-note' }, r.text),
         h('span', { class: 'mono muted', style: { fontSize: '12px' } }, c ? c.status : 'belum dibuat'),
-        canOp && !c && h('span', { class: 'muted', style: { fontSize: '12px' } }, `Buat dulu: cd ${DIR} && docker compose up -d`));
+        canOp && !c && h('span', { class: 'ar-note' }, `Buat dulu: cd ${DIR} && docker compose up -d`));
     }));
+    const omni = byName('omniroute');
+    clear(toggleBtn, canOp && omni && (omni.state === 'running'
+      ? btn('Nonaktifkan OmniRoute', { icon: 'stop', disabled: busy, onclick: () => power(omni, 'stop') })
+      : btn('Aktifkan OmniRoute', { kind: 'primary', icon: 'play', onclick: () => power(omni, 'start') })));
     summary.textContent = `${mine.filter((c) => c.state === 'running').length} berjalan dari ${mine.length}`;
     if (!mine.length) {
       return clear(tbody, h('tr', null, h('td', { colspan: 6 }, empty('AI router belum terpasang', `Jalankan: cd ${DIR} && docker compose up -d`))));

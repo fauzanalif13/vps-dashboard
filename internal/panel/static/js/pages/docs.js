@@ -61,7 +61,7 @@ const SECTIONS = [
   {
     key: 'airouter', title: 'AI Router & pemakaian', icon: 'network',
     body: [
-      p('OmniRoute berjalan di ', code(':20128'), ' dan hanya terbuka lewat Tailscale. API Key AI native (tanpa router) diatur dari kartu ', h('b', null, 'API Key AI native'), '.'),
+      p('OmniRoute berjalan di ', code(':20128'), ' dan hanya terbuka lewat Tailscale. API Key AI native (tanpa router) diatur langsung di kartu ', h('b', null, 'API Key AI'), ' halaman ini; tombol ', h('b', null, 'Nonaktifkan OmniRoute'), ' mematikan router saat tidak dipakai.'),
       ul(
         li(h('b', null, 'Model Claude Code (global)'), ': tombol Provider/Model + ', h('b', null, 'Simpan model'), ' (admin). Berlaku untuk sesi baru.'),
         li(h('b', null, 'Pemakaian AI'), ': 24 jam / 7 hari / 30 hari — permintaan, token masuk/keluar/cache, rata-rata durasi, terakhir dipakai.'),

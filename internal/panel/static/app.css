@@ -452,3 +452,25 @@ body { overflow-wrap: break-word; }
   .page { padding-bottom: 24px; }
   .modal, .modal.mid { max-height: 100dvh; }
 }
+
+/* ---- AI Router page ---- */
+.ar { display: flex; flex-direction: column; gap: 16px; }
+.ar .cardhead small { color: var(--muted); font-size: 13px; }
+.ar-body { padding: 18px 24px 22px; display: flex; flex-direction: column; gap: 12px; }
+.ar-body > p { margin: 0; }
+.ar-note { color: var(--muted); font-size: 13px; line-height: 1.5; }
+.ar-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.ar-tile { background: var(--card2); border: 1.5px solid var(--line-soft); border-radius: 18px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ar-tile.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.ar-tile .top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ar-tile .top b { flex: 1 1 auto; }
+.ar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ar-kv { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.ar-kv code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ar-model { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+@media (max-width: 720px) {
+  .ar-body { padding: 14px 16px 18px; }
+  .ar-grid { grid-template-columns: minmax(0, 1fr); }
+  .ar-kv { grid-template-columns: minmax(0, 1fr) auto; }
+  .ar-kv > span { grid-column: 1 / -1; }
+}
