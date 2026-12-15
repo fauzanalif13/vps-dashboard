@@ -1,4 +1,5 @@
 import { h, clear, icon, iconBtn, api, act, choose, toast, fail, empty, loading, confirmDialog, bytes, ApiError } from '../ui.js';
+import { t, locale, titleParts } from '../i18n.js';
 
 // Terminal: a real shell on the VPS (as the login user), the same as over
 // SSH, so Claude Code runs here too. Sessions keep running when the page is
@@ -54,9 +55,9 @@ async function upload(file) {
       method: 'POST', body: file, credentials: 'same-origin',
       headers: { 'X-Requested-With': 'vpsdash', 'Content-Type': 'application/octet-stream' },
     });
-  } catch { throw new ApiError(0, 'Tidak bisa menghubungi server.'); }
+  } catch { throw new ApiError(0, t('Tidak bisa menghubungi server.')); }
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(res.status, (data && data.error) || `Galat ${res.status}`);
+  if (!res.ok) throw new ApiError(res.status, (data && data.error) || t('Galat {n}', { n: res.status }));
   return data;
 }
 
@@ -79,28 +80,28 @@ export default function terminal(el, ctx) {
   let showKeys = coarse;
   try { const k = localStorage.getItem('vd.term.keys'); if (k === 'show') showKeys = true; else if (k === 'hide') showKeys = false; } catch { /* private mode */ }
 
-  const tabs = h('div', { class: 'termtabs', role: 'tablist', 'aria-label': 'Sesi terminal' });
+  const tabs = h('div', { class: 'termtabs', role: 'tablist', 'aria-label': t('Sesi terminal') });
   const status = h('span', { class: 'termstatus' });
   const host = h('div', { class: 'termhost' });
-  const dropHint = h('div', { class: 'termdrop', hidden: true }, icon('upload', 28), h('b', null, 'Lepas untuk upload'), h('span', null, 'Path file langsung diketik ke terminal'));
+  const dropHint = h('div', { class: 'termdrop', hidden: true }, icon('upload', 28), h('b', null, t('Lepas untuk upload')), h('span', null, t('Path file langsung diketik ke terminal')));
   const box = h('div', { class: 'termbox' }, host, dropHint);
   const fileIn = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: () => { const f = [...fileIn.files]; fileIn.value = ''; if (f.length) sendFiles(f); } });
   const card = h('div', { class: 'card flat termcard' });
-  const chip = h('span', { class: 'chip' }, h('span', { class: 'dot' }), 'Memeriksa…');
+  const chip = h('span', { class: 'chip' }, h('span', { class: 'dot' }), t('Memeriksa…'));
   // The model OmniRoute actually routed the newest request to. Claude Code
   // itself only sees "auto", so this is read from the router's call log.
-  const modelBadge = h('span', { class: 'termmodel', title: 'Model yang benar-benar dipakai router' }, '');
+  const modelBadge = h('span', { class: 'termmodel', title: t('Model yang benar-benar dipakai router') }, '');
   // Model for the NEXT Claude Code tab. Passed as `claude --model ...`, so it
   // works per session without touching the global ANTHROPIC_MODEL setting.
-  const provText = h('span', null, 'Provider: …');
-  const modelText = h('span', null, 'Model: default');
-  const provBtn = h('button', { class: 'termkey', type: 'button', title: 'Pilih provider', onclick: () => pickProvider() }, provText);
-  const modelBtn = h('button', { class: 'termkey', type: 'button', title: 'Pilih model — langsung disimpan dan membuka tab Claude Code baru', onclick: () => pickModel() }, modelText);
-  const reloadBtn = iconBtn('refresh', 'Muat ulang daftar provider/model dari OmniRoute (tanpa reload halaman)', () => reloadRouter(), { sm: true });
+  const provText = h('span', null, t('Provider: …'));
+  const modelText = h('span', null, t('Model: default'));
+  const provBtn = h('button', { class: 'termkey', type: 'button', title: t('Pilih provider'), onclick: () => pickProvider() }, provText);
+  const modelBtn = h('button', { class: 'termkey', type: 'button', title: t('Pilih model — langsung disimpan dan membuka tab Claude Code baru'), onclick: () => pickModel() }, modelText);
+  const reloadBtn = iconBtn('refresh', t('Muat ulang daftar provider/model dari OmniRoute (tanpa reload halaman)'), () => reloadRouter(), { sm: true });
 
   el.append(
-    h('div', { class: 'head' }, h('h1', { class: 'display md' }, 'Termi', h('em', null, 'nal.')), h('div', { class: 'chips' }, chip)),
-    h('p', { class: 'sub' }, 'Shell asli di VPS, sama seperti lewat SSH. Sesi tetap berjalan walau halaman ditutup. Pilih Provider dan Model untuk langsung membuka tab Claude Code dengan model itu; tab bisa ditarik, klik tengah menutup, ikon kisi memindahkan tab ke samping.'),
+    h('div', { class: 'head' }, h('h1', { class: 'display md' }, ...(([a, b]) => [a, h('em', null, b)])(titleParts(t('Termi|nal.')))), h('div', { class: 'chips' }, chip)),
+    h('p', { class: 'sub' }, t('Shell asli di VPS, sama seperti lewat SSH. Sesi tetap berjalan walau halaman ditutup. Pilih Provider dan Model untuk langsung membuka tab Claude Code dengan model itu; tab bisa ditarik, klik tengah menutup, ikon kisi memindahkan tab ke samping.')),
     card, fileIn);
 
   // ---------- keys for phones (no Esc, Tab or arrows on the keyboard) ----------
@@ -110,11 +111,11 @@ export default function terminal(el, ctx) {
   const app = () => term && term.modes.applicationCursorKeysMode;
   const arrow = (c) => () => (app() ? '\x1bO' : '\x1b[') + c;
   const keybar = h('div', { class: 'termkeys' + (showKeys ? '' : ' hide') },
-    key('Esc', '\x1b', 'Escape (hentikan Claude)'), key('Tab', '\t'), key('⇧Tab', '\x1b[Z', 'Shift+Tab (ganti mode Claude)'),
+    key('Esc', '\x1b', t('Escape (hentikan Claude)')), key('Tab', '\t'), key('⇧Tab', '\x1b[Z', t('Shift+Tab (ganti mode Claude)')),
     key('Ctrl+C', '\x03'), key('Ctrl+D', '\x04'),
-    key('↑', arrow('A'), 'Atas'), key('↓', arrow('B'), 'Bawah'), key('←', arrow('D'), 'Kiri'), key('→', arrow('C'), 'Kanan'), key('⏎', '\r', 'Enter'),
-    h('button', { class: 'termkey', type: 'button', title: 'Salin teks yang dipilih (Cmd/Ctrl+C)', onmousedown: (e) => e.preventDefault(), onclick: copySelection }, 'Salin'),
-    h('button', { class: 'termkey', type: 'button', title: 'Tempel dari clipboard', onmousedown: (e) => e.preventDefault(), onclick: pasteClipboard }, 'Tempel'));
+    key('↑', arrow('A'), t('Atas')), key('↓', arrow('B'), t('Bawah')), key('←', arrow('D'), t('Kiri')), key('→', arrow('C'), t('Kanan')), key('⏎', '\r', 'Enter'),
+    h('button', { class: 'termkey', type: 'button', title: t('Salin teks yang dipilih (Cmd/Ctrl+C)'), onmousedown: (e) => e.preventDefault(), onclick: copySelection }, t('Salin')),
+    h('button', { class: 'termkey', type: 'button', title: t('Tempel dari clipboard'), onmousedown: (e) => e.preventDefault(), onclick: pasteClipboard }, t('Tempel')));
 
   // One tidy toolbar above the terminal: model choice, real routed model,
   // connection status, and the few utility actions. The on-screen keyboard
@@ -122,10 +123,10 @@ export default function terminal(el, ctx) {
   const topbar = h('div', { class: 'termtop' },
     reloadBtn, provBtn, modelBtn,
     h('span', { class: 'spacer' }), modelBadge, status,
-    iconBtn('upload', 'Upload gambar ke VPS & ketik path-nya', () => { if (!current) return toast('Buka sesi dulu.', true); fileIn.click(); }, { sm: true }),
-    iconBtn('grid', 'Susunan tab: vertikal (samping) / horizontal (atas)', () => setVertical(!vertical), { sm: true }),
-    iconBtn('sidebar', 'Layar penuh', () => { card.classList.toggle('termfull'); setTimeout(doFit, 50); term?.focus(); }, { sm: true }),
-    iconBtn('terminal', 'Tampilkan/sembunyikan tombol keyboard di layar', () => toggleKeys(), { sm: true }));
+    iconBtn('upload', t('Upload gambar ke VPS & ketik path-nya'), () => { if (!current) return toast(t('Buka sesi dulu.'), true); fileIn.click(); }, { sm: true }),
+    iconBtn('grid', t('Susunan tab: vertikal (samping) / horizontal (atas)'), () => setVertical(!vertical), { sm: true }),
+    iconBtn('sidebar', t('Layar penuh'), () => { card.classList.toggle('termfull'); setTimeout(doFit, 50); term?.focus(); }, { sm: true }),
+    iconBtn('terminal', t('Tampilkan/sembunyikan tombol keyboard di layar'), () => toggleKeys(), { sm: true }));
 
   function setStatus(text, kind = '') { status.textContent = text; status.className = 'termstatus ' + kind; }
 
@@ -155,9 +156,9 @@ export default function terminal(el, ctx) {
       const ok = await loadModels(true);
       if (ok) {
         await loadUsageStatus();
-        toast('Daftar provider/model dimuat ulang dari OmniRoute.');
+        toast(t('Daftar provider/model dimuat ulang dari OmniRoute.'));
       } else {
-        toast('Gagal memuat ulang daftar model.', true);
+        toast(t('Gagal memuat ulang daftar model.'), true);
       }
     } finally {
       reloadBtn.disabled = false;
@@ -168,11 +169,11 @@ export default function terminal(el, ctx) {
   // Code tab, so there is no separate "Simpan model" step. A small toast tells
   // the user the choice stuck.
   async function useModel(id) {
-    const label = id === 'auto' ? 'auto (router memilih)' : bareId(id);
+    const label = id === 'auto' ? t('auto (router memilih)') : bareId(id);
     try {
       await act('router.model.set', { model: id });
       currentModel = id;
-      toast('Model disimpan: ' + label);
+      toast(t('Model disimpan: {label}', { label }));
     } catch (e) {
       fail(e);
     }
@@ -181,9 +182,9 @@ export default function terminal(el, ctx) {
 
   // ---------- model for the next Claude tab ----------
   const bareId = (id) => (id && id.includes('/')) ? id.slice(id.indexOf('/') + 1) : (id || '');
-  const provLabel = (id) => ({ auto: 'Otomatis', claude: 'Claude', deepseek: 'DeepSeek', gemini: 'Gemini',
+  const provLabel = (id) => ({ auto: t('Otomatis'), claude: 'Claude', deepseek: 'DeepSeek', gemini: 'Gemini',
     'codex-app-server': 'Codex', aihorde: 'AI Horde', 'cloudflare-playground': 'Cloudflare', 'duckduckgo-web': 'DuckDuckGo' }[id] || id);
-  const statusText = (st) => !st ? '' : st === 200 ? 'terakhir OK' : 'terakhir HTTP ' + st;
+  const statusText = (st) => !st ? '' : st === 200 ? t('terakhir OK') : t('terakhir HTTP {st}', { st });
 
   // Last outcome per model/provider, so a quota-exhausted or deprecated model
   // is visible in the picker before a tab is opened.
@@ -222,17 +223,19 @@ export default function terminal(el, ctx) {
   function renderModelBtns() {
     const pst = providerStatus.get(selectedProvider);
     const mst = modelPickValue ? usageStatus.get(bareId(modelPickValue)) : 0;
-    provText.textContent = 'Provider: ' + (selectedProvider === 'auto' ? 'Otomatis' : provLabel(selectedProvider));
-    modelText.textContent = 'Model: ' + (modelPickValue ? (modelPickValue === 'auto' ? 'auto' : bareId(modelPickValue)) : 'default');
-    provBtn.title = 'Pilih provider — sekarang ' + (selectedProvider === 'auto' ? 'Otomatis' : provLabel(selectedProvider)) +
-      (pst && pst !== 200 ? ' · terakhir HTTP ' + pst : '');
-    modelBtn.title = 'Pilih model untuk tab Claude Code berikutnya — sekarang ' + (modelPickValue ? bareId(modelPickValue) : 'default') +
-      (mst && mst !== 200 ? ' · terakhir HTTP ' + mst : '');
+    const pl = provLabel(selectedProvider);
+    const ml = modelPickValue ? (modelPickValue === 'auto' ? 'auto' : bareId(modelPickValue)) : t('default');
+    provText.textContent = t('Provider: {name}', { name: pl });
+    modelText.textContent = t('Model: {name}', { name: ml });
+    provBtn.title = t('Pilih provider — sekarang {name}', { name: pl }) +
+      (pst && pst !== 200 ? ' · ' + t('terakhir HTTP {st}', { st: pst }) : '');
+    modelBtn.title = t('Pilih model untuk tab Claude Code berikutnya — sekarang {name}', { name: ml }) +
+      (mst && mst !== 200 ? ' · ' + t('terakhir HTTP {st}', { st: mst }) : '');
   }
   function pickProvider() {
-    choose({ title: 'Pilih provider', value: selectedProvider,
-      items: allProviders().map((p) => ({ value: p.id, label: p.id === 'auto' ? 'Otomatis (router memilih)' : provLabel(p.id),
-        hint: [modelsOf(p.id).length + ' model', statusText(providerStatus.get(p.id))].filter(Boolean).join(' · ') })),
+    choose({ title: t('Pilih provider'), value: selectedProvider,
+      items: allProviders().map((p) => ({ value: p.id, label: p.id === 'auto' ? t('Otomatis (router memilih)') : provLabel(p.id),
+        hint: [t('{n} model', { n: modelsOf(p.id).length }), statusText(providerStatus.get(p.id))].filter(Boolean).join(' · ') })),
       onPick: (id) => {
         selectedProvider = id;
         const ms = modelsOf(id);
@@ -245,8 +248,8 @@ export default function terminal(el, ctx) {
   }
   function pickModel() {
     const ms = modelsOf(selectedProvider);
-    choose({ title: 'Pilih model — ' + (selectedProvider === 'auto' ? 'Otomatis' : provLabel(selectedProvider)), value: modelPickValue,
-      items: [{ value: '', label: 'Default — ikut pengaturan global' }, ...ms.map((id) => ({ value: id, label: id === 'auto' ? 'auto — router memilih' : bareId(id),
+    choose({ title: t('Pilih model — {name}', { name: provLabel(selectedProvider) }), value: modelPickValue,
+      items: [{ value: '', label: t('Default — ikut pengaturan global') }, ...ms.map((id) => ({ value: id, label: id === 'auto' ? t('auto — router memilih') : bareId(id),
         hint: statusText(usageStatus.get(bareId(id))) }))],
       onPick: (id) => {
         modelPickValue = id;
@@ -282,7 +285,7 @@ export default function terminal(el, ctx) {
       routerModels = [];
       modelCtx = {};
       renderModelBtns();
-      provBtn.title = 'Daftar provider tidak tersedia: ' + e.message;
+      provBtn.title = t('Daftar provider tidak tersedia: {msg}', { msg: e.message });
       return false;
     }
   }
@@ -292,10 +295,10 @@ export default function terminal(el, ctx) {
   // model it actually chose. Poll it while the page is open.
   const agoText = (ms) => {
     const s = Math.max(0, Math.round((Number(ms) || 0) / 1000));
-    if (s < 2) return 'baru saja';
-    if (s < 60) return s + 's lalu';
-    if (s < 3600) return Math.round(s / 60) + 'm lalu';
-    return Math.round(s / 3600) + 'j lalu';
+    if (s < 2) return t('baru saja');
+    if (s < 60) return t('{n}s lalu', { n: s });
+    if (s < 3600) return t('{n}m lalu', { n: Math.round(s / 60) });
+    return t('{n}j lalu', { n: Math.round(s / 3600) });
   };
 
   // Badge follows the ACTIVE tab: a tab opened with a chosen model shows that
@@ -311,14 +314,14 @@ export default function terminal(el, ctx) {
   function renderModelBadge() {
     const pinned = current ? sessionModel[current] : '';
     if (pinned) {
-      setBadge('tab ini', pinned === 'auto' ? 'auto' : bareId(pinned), '',
-        'Model yang diminta untuk tab ini: ' + pinned +
-        '\nModel yang benar-benar dipakai terlihat di statusline Claude Code (baris bawah).');
+      setBadge(t('tab ini'), pinned === 'auto' ? 'auto' : bareId(pinned), '',
+        t('Model yang diminta untuk tab ini: {model}', { model: pinned }) +
+        '\n' + t('Model yang benar-benar dipakai terlihat di statusline Claude Code (baris bawah).'));
       return;
     }
     const r = lastCall;
     if (!r || !r.found) {
-      setBadge('router', '–', '', 'Belum ada catatan request dari router.');
+      setBadge(t('router'), '–', '', t('Belum ada catatan request dari router.'));
       return;
     }
     const name = r.model || r.requestedModel || '?';
@@ -328,12 +331,12 @@ export default function terminal(el, ctx) {
       r.status && r.status !== 200 ? 'HTTP ' + r.status : '',
     ].filter(Boolean).join(' · ');
     const tok = r.tokens || {};
-    setBadge('router terakhir', name + (r.combo === 'auto' ? ' (auto)' : ''), meta, [
-      'Model: ' + (r.requestedModel || name) + (r.provider ? ' (' + r.provider + ')' : ''),
-      r.account ? 'Akun: ' + r.account : '',
-      'Status: ' + (r.status ?? '?') + ' · ' + (r.durationMs ?? '?') + ' ms',
-      'Token: masuk ' + (tok.in ?? '?') + ', keluar ' + (tok.out ?? '?') + ', cache ' + (tok.cacheRead ?? 0),
-      r.timestamp ? 'Waktu: ' + r.timestamp : '',
+    setBadge(t('router terakhir'), name + (r.combo === 'auto' ? ' (auto)' : ''), meta, [
+      t('Model: {name}', { name: (r.requestedModel || name) + (r.provider ? ' (' + r.provider + ')' : '') }),
+      r.account ? t('Akun: {name}', { name: r.account }) : '',
+      t('Status: {st} · {ms} ms', { st: r.status ?? '?', ms: r.durationMs ?? '?' }),
+      t('Token: masuk {in}, keluar {out}, cache {cache}', { in: tok.in ?? '?', out: tok.out ?? '?', cache: tok.cacheRead ?? 0 }),
+      r.timestamp ? t('Waktu: {time}', { time: r.timestamp }) : '',
     ].filter(Boolean).join('\n'));
   }
 
@@ -363,7 +366,7 @@ export default function terminal(el, ctx) {
 
   async function copySelection() {
     const sel = term ? term.getSelection() : '';
-    if (!sel) return toast('Pilih teks di terminal dulu.', true);
+    if (!sel) return toast(t('Pilih teks di terminal dulu.'), true);
     let ok = false;
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(sel); ok = true; }
@@ -375,21 +378,21 @@ export default function terminal(el, ctx) {
       try { ok = document.execCommand('copy'); } catch { ok = false; }
       ta.remove();
     }
-    toast(ok ? 'Disalin ' + (sel.length > 40 ? sel.length + ' karakter' : JSON.stringify(sel)) : 'Tidak bisa menyalin otomatis.', !ok);
+    toast(ok ? (sel.length > 40 ? t('Disalin {n} karakter', { n: sel.length }) : t('Disalin {text}', { text: JSON.stringify(sel) })) : t('Tidak bisa menyalin otomatis.'), !ok);
     term?.focus();
   }
 
   async function pasteClipboard() {
-    if (!current) return toast('Buka sesi dulu.', true);
+    if (!current) return toast(t('Buka sesi dulu.'), true);
     try {
       if (navigator.clipboard && navigator.clipboard.readText) {
         const text = await navigator.clipboard.readText();
         if (text) { term.paste(text); term.focus(); return; }
-        return toast('Clipboard kosong.', true);
+        return toast(t('Clipboard kosong.'), true);
       }
     } catch { /* not allowed: fall back to the keyboard */ }
     term?.focus();
-    toast('Browser tidak mengizinkan akses clipboard otomatis; tekan Cmd/Ctrl+V.', true);
+    toast(t('Browser tidak mengizinkan akses clipboard otomatis; tekan Cmd/Ctrl+V.'), true);
   }
 
   // ---------- sessions ----------
@@ -460,11 +463,11 @@ export default function terminal(el, ctx) {
       onmousedown: (e) => { if (e.button === 1) e.preventDefault(); },
       onauxclick: (e) => { if (e.button === 1) { e.preventDefault(); kill(s); } },
     },
-      h('button', { type: 'button', class: 'termtab-main', title: `${s.title} · dibuka ${new Date(s.started).toLocaleString('id-ID')} oleh ${s.actor || '?'} · tarik untuk mengurutkan`, onclick: () => { if (s.id !== current) connect(s.id); else term?.focus(); } },
+      h('button', { type: 'button', class: 'termtab-main', title: t('{title} · dibuka {time} oleh {actor} · tarik untuk mengurutkan', { title: s.title, time: new Date(s.started).toLocaleString(locale()), actor: s.actor || '?' }), onclick: () => { if (s.id !== current) connect(s.id); else term?.focus(); } },
         h('span', { class: 'dot ' + (s.alive ? 'ok' : '') }), icon((s.kind === 'claude' || s.title.startsWith('Claude')) ? 'shield' : 'terminal', 15), h('span', { class: 'ellipsis' }, s.title)),
-      h('button', { type: 'button', class: 'termtab-x', title: s.alive ? 'Hentikan & tutup sesi' : 'Tutup', 'aria-label': 'Tutup ' + s.title, onclick: () => kill(s) }, icon('close', 13)))),
-    h('button', { type: 'button', class: 'termtab add', title: 'Shell baru', onclick: () => create('shell') }, icon('plus', 15), 'Shell'),
-    info && info.claude && h('button', { type: 'button', class: 'termtab add accent', title: 'Sesi Claude Code baru' + (modelPickValue ? ' dengan ' + bareId(modelPickValue) : ''), onclick: () => create('claude') }, icon('plus', 15), 'Claude Code'));
+      h('button', { type: 'button', class: 'termtab-x', title: s.alive ? t('Hentikan & tutup sesi') : t('Tutup'), 'aria-label': t('Tutup {title}', { title: s.title }), onclick: () => kill(s) }, icon('close', 13)))),
+    h('button', { type: 'button', class: 'termtab add', title: t('Shell baru'), onclick: () => create('shell') }, icon('plus', 15), 'Shell'),
+    info && info.claude && h('button', { type: 'button', class: 'termtab add accent', title: modelPickValue ? t('Sesi Claude Code baru dengan {model}', { model: bareId(modelPickValue) }) : t('Sesi Claude Code baru'), onclick: () => create('claude') }, icon('plus', 15), 'Claude Code'));
   }
 
   async function create(kind) {
@@ -497,7 +500,7 @@ export default function terminal(el, ctx) {
   }
 
   async function kill(s) {
-    if (s.alive && !(await confirmDialog({ title: 'Hentikan ' + s.title + '?', text: 'Semua proses di sesi ini (termasuk Claude Code yang sedang bekerja) akan dihentikan.', ok: 'Hentikan', danger: true }))) return;
+    if (s.alive && !(await confirmDialog({ title: t('Hentikan {title}?', { title: s.title }), text: t('Semua proses di sesi ini (termasuk Claude Code yang sedang bekerja) akan dihentikan.'), ok: t('Hentikan'), danger: true }))) return;
     try {
       await api(`/api/term/sessions/${s.id}/kill`, { method: 'POST', body: {} });
       delete sessionModel[s.id];
@@ -526,7 +529,7 @@ export default function terminal(el, ctx) {
     renderModelBadge();
     sink?.flush();
     term?.reset();
-    term?.write('\x1b[2mBelum ada sesi. Klik "Shell" atau "Claude Code" di atas untuk mulai.\x1b[0m\r\n');
+    term?.write('\x1b[2m' + t('Belum ada sesi. Klik "Shell" atau "Claude Code" di atas untuk mulai.') + '\x1b[0m\r\n');
     setStatus('');
   }
 
@@ -553,7 +556,7 @@ export default function terminal(el, ctx) {
     drawTabs();
     sink?.flush();
     term.reset();
-    setStatus('Menyambung…');
+    setStatus(t('Menyambung…'));
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const sock = new WebSocket(`${proto}//${location.host}/api/term/sessions/${encodeURIComponent(id)}/attach`);
     sock.binaryType = 'arraybuffer';
@@ -561,7 +564,7 @@ export default function terminal(el, ctx) {
     sock.onopen = () => {
       if (ws !== sock) return;
       retries = 0;
-      setStatus('Tersambung', 'ok');
+      setStatus(t('Tersambung'), 'ok');
       lastCols = lastRows = 0;
       sendResize(term.cols, term.rows);
       term.focus();
@@ -579,8 +582,8 @@ export default function terminal(el, ctx) {
       if (m.type === 'exit') {
         exited = true;
         sink?.flush();
-        term.write(`\r\n\x1b[2m[proses selesai, kode ${m.code}. Buka sesi baru dari tombol di atas.]\x1b[0m\r\n`);
-        setStatus('Selesai');
+        term.write(`\r\n\x1b[2m${t('[proses selesai, kode {code}. Buka sesi baru dari tombol di atas.]', { code: m.code })}\x1b[0m\r\n`);
+        setStatus(t('Selesai'));
         refresh();
       }
     };
@@ -588,9 +591,9 @@ export default function terminal(el, ctx) {
       if (ws !== sock || stopped) return;
       ws = null;
       if (exited) return;
-      setStatus('Terputus, menyambung ulang…', 'warn');
+      setStatus(t('Terputus, menyambung ulang…'), 'warn');
       if (!(await refresh())) { retryT = setTimeout(() => connect(id), Math.min(15000, 1000 * 2 ** retries++)); return; }
-      if (!sessions.find((x) => x.id === id)) { toast('Sesi sudah tidak ada.', true); pickDefault(); return; }
+      if (!sessions.find((x) => x.id === id)) { toast(t('Sesi sudah tidak ada.'), true); pickDefault(); return; }
       retryT = setTimeout(() => { if (current === id && !stopped) connect(id); }, Math.min(15000, 500 * 2 ** retries++));
     };
   }
@@ -601,20 +604,20 @@ export default function terminal(el, ctx) {
 
   // ---------- uploads ----------
   async function sendFiles(files) {
-    if (!current || !ws) return toast('Buka sesi terminal dulu.', true);
+    if (!current || !ws) return toast(t('Buka sesi terminal dulu.'), true);
     const paths = [];
     for (const f of files) {
-      if (info && f.size > info.maxUpload) { toast(`${f.name}: lebih dari ${bytes(info.maxUpload)}`, true); continue; }
-      setStatus(`Mengunggah ${f.name || 'gambar'} (${bytes(f.size)})…`, 'warn');
+      if (info && f.size > info.maxUpload) { toast(t('{name}: lebih dari {size}', { name: f.name, size: bytes(info.maxUpload) }), true); continue; }
+      setStatus(t('Mengunggah {name} ({size})…', { name: f.name || t('gambar'), size: bytes(f.size) }), 'warn');
       try { const r = await upload(f); paths.push(r.path); } catch (e) { fail(e); }
     }
-    setStatus(ws ? 'Tersambung' : 'Terputus', ws ? 'ok' : 'warn');
+    setStatus(ws ? t('Tersambung') : t('Terputus'), ws ? 'ok' : 'warn');
     if (!paths.length) return;
     // Typed as a paste, the same as dropping a file into a native terminal,
     // so Claude Code picks images up as attachments.
     term.paste(paths.map(shellQuote).join(' ') + ' ');
     term.focus();
-    toast(paths.length === 1 ? 'Diunggah ke ' + paths[0] : paths.length + ' file diunggah.');
+    toast(paths.length === 1 ? t('Diunggah ke {path}', { path: paths[0] }) : t('{n} file diunggah.', { n: paths.length }));
   }
 
   // Intercept copy/paste at the box so it does not depend on xterm keeping
@@ -665,15 +668,15 @@ export default function terminal(el, ctx) {
     ]);
     if (stopped) return;
     if (infoRes.e) {
-      clear(chip, h('span', { class: 'dot bad' }), 'Tidak aktif');
-      clear(card, h('div', { style: { padding: '24px' } }, empty('Layanan terminal belum berjalan', infoRes.e.message)));
+      clear(chip, h('span', { class: 'dot bad' }), t('Tidak aktif'));
+      clear(card, h('div', { style: { padding: '24px' } }, empty(t('Layanan terminal belum berjalan'), infoRes.e.message)));
       return;
     }
-    if (xtermRes.e) { clear(card, empty('Gagal memuat terminal', xtermRes.e.message)); return; }
+    if (xtermRes.e) { clear(card, empty(t('Gagal memuat terminal'), xtermRes.e.message)); return; }
     info = infoRes.v;
     const X = xtermRes.v;
     clear(chip, h('span', { class: 'dot ok' }), info.user + ' @ VPS');
-    chip.title = 'Shell: ' + info.shell + ' · upload ke ' + info.uploadDir;
+    chip.title = t('Shell: {shell} · upload ke {dir}', { shell: info.shell, dir: info.uploadDir });
     body = h('div', { class: 'termbody' + (vertical ? ' vertical' : '') }, tabs, box);
     clear(card, topbar, body, keybar);
     term = new X.Terminal({

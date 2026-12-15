@@ -1,4 +1,5 @@
 import { h, clear, icon, btn, act, poll, bytes, bytesParts, duration, pct, unixTime, can, fail, modal, seg, empty } from '../ui.js';
+import { t, locale, titleParts } from '../i18n.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const COLOR = {
@@ -14,10 +15,10 @@ function svgEl(tag, attrs = {}, text) {
 }
 
 function rate(n) { return bytes(n) + '/s'; }
-function clock(t) { return new Date(t * 1000).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false }); }
-function fullTime(t) { return new Date(t * 1000).toLocaleString('id-ID', { hour12: false, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }); }
+function clock(t) { return new Date(t * 1000).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', hour12: false }); }
+function fullTime(t) { return new Date(t * 1000).toLocaleString(locale(), { hour12: false, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }); }
 function speed(mbps) { return mbps >= 1000 ? (mbps / 1000).toFixed(mbps % 1000 ? 1 : 0) + ' Gbps' : mbps + ' Mbps'; }
-function compact(n) { return n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + ' jt' : n >= 1e3 ? (n / 1e3).toFixed(1) + ' rb' : String(n || 0); }
+function compact(n) { return n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + ' ' + t('jt') : n >= 1e3 ? (n / 1e3).toFixed(1) + ' ' + t('rb') : String(n || 0); }
 
 function niceMax(v) {
   if (!(v > 0)) return 1;
@@ -35,7 +36,7 @@ function spark(samples, cores) {
   svg.setAttribute('preserveAspectRatio', 'none');
   svg.setAttribute('class', 'spark');
   svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', 'Grafik CPU, memori dan load 24 jam terakhir');
+  svg.setAttribute('aria-label', t('Grafik CPU, memori dan load 24 jam terakhir'));
   for (const y of [0.25, 0.5, 0.75]) {
     svg.appendChild(svgEl('line', { x1: 0, x2: W, y1: H * y, y2: H * y, class: 'grid-line' }));
   }
@@ -82,7 +83,7 @@ function chart(samples, opts) {
   const x = (i) => pad.l + (n <= 1 ? 0 : (i / (n - 1)) * iw);
   const fmtY = opts.fmtY || ((v) => String(Math.round(v)));
 
-  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': opts.label || 'Grafik riwayat' });
+  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': opts.label || t('Grafik riwayat') });
   for (let i = 0; i <= 4; i++) {
     const v = (max / 4) * i, yy = y(v);
     svg.appendChild(svgEl('line', { x1: pad.l, x2: W - pad.r, y1: yy, y2: yy, class: 'grid-line' }));
@@ -178,43 +179,43 @@ function openHistory(hist, o) {
     root && h('span', { class: 'chip' }, `${bytes(root.total)} ${root.mount}`),
     host.location && h('span', { class: 'chip' }, host.location));
   const controls = h('div', { class: 'row wrap', style: { gap: '12px', alignItems: 'center' } },
-    seg([['60', '1 jam'], ['360', '6 jam'], ['1440', '24 jam']], '1440', (v) => { range = +v; draw(); }),
+    seg([['60', t('1 jam')], ['360', t('6 jam')], ['1440', t('24 jam')]], '1440', (v) => { range = +v; draw(); }),
     h('span', { class: 'spacer' }),
-    h('span', { class: 'muted', style: { fontSize: '12.5px' } }, 'Satu titik per menit'));
+    h('span', { class: 'muted', style: { fontSize: '12.5px' } }, t('Satu titik per menit')));
   const body = h('div', { class: 'stack', style: { gap: '16px' } },
     specRow, controls, area, statsArea,
-    h('p', { class: 'hint', style: { margin: 0 } }, 'Riwayat disimpan di memori agent dashboard; setelah agent restart, grafik mulai terkumpul lagi dari nol.'));
+    h('p', { class: 'hint', style: { margin: 0 } }, t('Riwayat disimpan di memori agent dashboard; setelah agent restart, grafik mulai terkumpul lagi dari nol.')));
 
   const pctSeries = [
     { key: 'cpu', label: 'CPU', color: COLOR.cpu, val: (s) => s.cpu, fmt: (v) => pct(v) },
-    { key: 'mem', label: 'Memori', color: COLOR.mem, val: (s) => s.mem, fmt: (v) => pct(v) },
-    { key: 'load', label: 'Load (per core)', color: COLOR.load, val: (s) => (s.load / cores) * 100, fmt: (v) => pct(v) },
+    { key: 'mem', label: t('Memori'), color: COLOR.mem, val: (s) => s.mem, fmt: (v) => pct(v) },
+    { key: 'load', label: t('Load (per core)'), color: COLOR.load, val: (s) => (s.load / cores) * 100, fmt: (v) => pct(v) },
   ];
   const netSeries = [
-    { key: 'rx', label: 'Masuk', color: COLOR.rx, val: (s) => s.rx, fmt: rate },
-    { key: 'tx', label: 'Keluar', color: COLOR.tx, val: (s) => s.tx, fmt: rate },
+    { key: 'rx', label: t('Masuk'), color: COLOR.rx, val: (s) => s.rx, fmt: rate },
+    { key: 'tx', label: t('Keluar'), color: COLOR.tx, val: (s) => s.tx, fmt: rate },
   ];
   const ioSeries = [
-    { key: 'diskR', label: 'Baca', color: COLOR.read, val: (s) => s.diskR, fmt: rate },
-    { key: 'diskW', label: 'Tulis', color: COLOR.write, val: (s) => s.diskW, fmt: rate },
+    { key: 'diskR', label: t('Baca'), color: COLOR.read, val: (s) => s.diskR, fmt: rate },
+    { key: 'diskW', label: t('Tulis'), color: COLOR.write, val: (s) => s.diskW, fmt: rate },
   ];
 
   const table = (data) => {
     const rows = [
-      ['CPU total', 'cpu', (v) => pct(v)],
-      ['CPU user', 'user', (v) => pct(v)],
-      ['CPU system', 'sys', (v) => pct(v)],
-      ['I/O wait', 'iowait', (v) => pct(v)],
-      ['Steal (hypervisor)', 'steal', (v) => pct(v)],
-      ['Memori', 'mem', (v) => pct(v)],
-      ['Load 1m', 'load', (v) => v.toFixed(2)],
-      ['Jaringan masuk', 'rx', rate],
-      ['Jaringan keluar', 'tx', rate],
-      ['Disk baca', 'diskR', rate],
-      ['Disk tulis', 'diskW', rate],
+      [t('CPU total'), 'cpu', (v) => pct(v)],
+      [t('CPU user'), 'user', (v) => pct(v)],
+      [t('CPU system'), 'sys', (v) => pct(v)],
+      [t('I/O wait'), 'iowait', (v) => pct(v)],
+      [t('Steal (hypervisor)'), 'steal', (v) => pct(v)],
+      [t('Memori'), 'mem', (v) => pct(v)],
+      [t('Load 1m'), 'load', (v) => v.toFixed(2)],
+      [t('Jaringan masuk'), 'rx', rate],
+      [t('Jaringan keluar'), 'tx', rate],
+      [t('Disk baca'), 'diskR', rate],
+      [t('Disk tulis'), 'diskW', rate],
     ];
     return h('div', { class: 'tablewrap' }, h('table', { class: 't' },
-      h('thead', null, h('tr', null, h('th', null, 'Metrik'), h('th', { class: 'num' }, 'Sekarang'), h('th', { class: 'num' }, 'Rata-rata'), h('th', { class: 'num' }, 'Puncak'), h('th', { class: 'num' }, 'Terendah'))),
+      h('thead', null, h('tr', null, h('th', null, t('Metrik')), h('th', { class: 'num' }, t('Sekarang')), h('th', { class: 'num' }, t('Rata-rata')), h('th', { class: 'num' }, t('Puncak')), h('th', { class: 'num' }, t('Terendah')))),
       h('tbody', null, rows.map(([label, key, fmt]) => {
         const st = seriesStats(data, (s) => s[key] || 0);
         if (!st) return null;
@@ -230,7 +231,7 @@ function openHistory(hist, o) {
   const draw = () => {
     const data = hist.slice(-range);
     if (data.length < 2) {
-      clear(area, empty('Belum cukup data', 'Grafik muncul setelah beberapa menit pengamatan.'));
+      clear(area, empty(t('Belum cukup data'), t('Grafik muncul setelah beberapa menit pengamatan.')));
       clear(statsArea);
       return;
     }
@@ -238,20 +239,20 @@ function openHistory(hist, o) {
       h('div', { class: 'card', style: { margin: 0, padding: '14px 16px' } },
         h('div', { class: 'legend', style: { marginBottom: '4px' } },
           h('span', null, h('i', { style: { background: COLOR.cpu } }), 'CPU'),
-          h('span', null, h('i', { style: { background: COLOR.mem } }), 'Memori'),
-          h('span', null, h('i', { style: { background: COLOR.load } }), `Load / ${cores} core`)),
-        chart(data, { series: pctSeries, max: 100, fmtY: (v) => Math.round(v) + '%', label: 'CPU, memori dan load' })),
+          h('span', null, h('i', { style: { background: COLOR.mem } }), t('Memori')),
+          h('span', null, h('i', { style: { background: COLOR.load } }), t('Load / {cores} core', { cores }))),
+        chart(data, { series: pctSeries, max: 100, fmtY: (v) => Math.round(v) + '%', label: t('CPU, memori dan load') })),
       h('div', { class: 'grid g2' },
         h('div', { class: 'card', style: { margin: 0, padding: '14px 16px' } },
-          h('div', { class: 'eyebrow muted' }, 'Jaringan'),
-          chart(data, { series: netSeries, max: 'auto', minMax: 1024, fmtY: rate, height: 200, label: 'Jaringan masuk dan keluar' })),
+          h('div', { class: 'eyebrow muted' }, t('Jaringan')),
+          chart(data, { series: netSeries, max: 'auto', minMax: 1024, fmtY: rate, height: 200, label: t('Jaringan masuk dan keluar') })),
         h('div', { class: 'card', style: { margin: 0, padding: '14px 16px' } },
-          h('div', { class: 'eyebrow muted' }, 'Disk I/O'),
-          chart(data, { series: ioSeries, max: 'auto', minMax: 1024, fmtY: rate, height: 200, label: 'Baca dan tulis disk' }))));
+          h('div', { class: 'eyebrow muted' }, t('Disk I/O')),
+          chart(data, { series: ioSeries, max: 'auto', minMax: 1024, fmtY: rate, height: 200, label: t('Baca dan tulis disk') }))));
     clear(statsArea, table(data));
   };
   draw();
-  return modal({ title: 'Riwayat resource', size: 'wide', body });
+  return modal({ title: t('Riwayat resource'), size: 'wide', body });
 }
 
 function specItem(label, value, title) {
@@ -283,38 +284,39 @@ export default function overview(el, ctx) {
     const br = o.cpuBreakdown || {};
     const healthy = !o.containers.error && !o.containers.problems?.length && memPct < 90 && diskPct < 90 && load[0] < cores * 2;
 
+    const [hA, hB] = titleParts(healthy ? t('Server kamu |aman.') : t('Ada yang |perlu dicek.'));
     clear(head,
-      h('h1', { class: 'display' }, healthy ? ['Server kamu ', h('em', null, 'aman.')] : ['Ada yang ', h('em', null, 'perlu dicek.')]),
+      h('h1', { class: 'display' }, hA, h('em', null, hB)),
       h('div', { class: 'chips' },
         h('span', { class: 'chip mono' }, host.hostname || o.serverName),
-        h('span', { class: 'chip' }, 'Aktif ' + duration(host.uptime || 0)),
+        h('span', { class: 'chip' }, t('Aktif {uptime}', { uptime: duration(host.uptime || 0) })),
         h('span', { class: 'chip' }, h('span', { class: 'dot ok' }), host.os || 'Linux'),
         host.arch && h('span', { class: 'chip mono' }, host.arch)));
 
     const [mv, mu] = bytesParts(mem.used || 0);
     clear(tiles,
-      h('div', { class: 'tile lime' }, h('div', { class: 'eyebrow' }, 'CPU · Load'),
+      h('div', { class: 'tile lime' }, h('div', { class: 'eyebrow' }, t('CPU · Load')),
         h('div', { class: 'big' }, Math.round(o.cpu), h('small', null, '%')),
         h('div', { class: 'foot' },
-          h('div', null, `Load ${load.map((x) => x.toFixed(2)).join(' · ')} · ${cores} vCPU`),
+          h('div', null, t('Load {load} · {cores} vCPU', { load: load.map((x) => x.toFixed(2)).join(' · '), cores })),
           cpuSpec.model && h('div', { class: 'tilesub', title: cpuSpec.model }, cpuSpec.model))),
-      h('div', { class: 'tile dark' }, h('div', { class: 'eyebrow' }, 'Memori'),
+      h('div', { class: 'tile dark' }, h('div', { class: 'eyebrow' }, t('Memori')),
         h('div', { class: 'big' }, mv, h('small', null, mu)),
         h('div', { class: 'bar' + (memPct > 90 ? ' bad' : memPct > 75 ? ' warn' : '') }, h('i', { style: { width: memPct + '%' } })),
         h('div', { class: 'foot muted' },
-          h('div', null, `dari ${bytes(mem.total)} · tersedia ${bytes(mem.avail)}`),
-          h('div', { class: 'tilesub' }, `cache ${bytes(mem.cache)} · swap ${bytes(mem.swapUsed)} / ${bytes(mem.swapTotal)}`))),
-      h('div', { class: 'tile violet' }, h('div', { class: 'eyebrow' }, 'Disk ' + (root ? root.mount : '')),
+          h('div', null, t('dari {total} · tersedia {avail}', { total: bytes(mem.total), avail: bytes(mem.avail) })),
+          h('div', { class: 'tilesub' }, t('cache {cache} · swap {used} / {total}', { cache: bytes(mem.cache), used: bytes(mem.swapUsed), total: bytes(mem.swapTotal) })))),
+      h('div', { class: 'tile violet' }, h('div', { class: 'eyebrow' }, t('Disk {mount}', { mount: root ? root.mount : '' })),
         h('div', { class: 'big' }, Math.round(diskPct), h('small', null, '%')),
         h('div', { class: 'bar' }, h('i', { style: { width: diskPct + '%' } })),
         h('div', { class: 'foot' },
-          root ? `${bytes(root.used)} dari ${bytes(root.total)} · sisa ${bytes(root.free)}` : '–',
+          root ? t('{used} dari {total} · sisa {free}', { used: bytes(root.used), total: bytes(root.total), free: bytes(root.free) }) : '–',
           root && h('div', { class: 'tilesub', title: root.dev }, `${root.fs} · ${root.dev}`))),
-      h('div', { class: 'tile sky' }, h('div', { class: 'eyebrow' }, 'Jaringan'),
-        h('div', { class: 'netrow' }, h('span', { class: 'ic' }, icon('down', 18)), h('span', null, rate(o.rx), h('br'), h('small', null, 'masuk'))),
-        h('div', { class: 'netrow' }, h('span', { class: 'ic' }, icon('up', 18)), h('span', null, rate(o.tx), h('br'), h('small', null, 'keluar'))),
+      h('div', { class: 'tile sky' }, h('div', { class: 'eyebrow' }, t('Jaringan')),
+        h('div', { class: 'netrow' }, h('span', { class: 'ic' }, icon('down', 18)), h('span', null, rate(o.rx), h('br'), h('small', null, t('masuk')))),
+        h('div', { class: 'netrow' }, h('span', { class: 'ic' }, icon('up', 18)), h('span', null, rate(o.tx), h('br'), h('small', null, t('keluar')))),
         net && h('div', { class: 'foot' },
-          h('div', null, `${bytes(net.rx)} masuk · ${bytes(net.tx)} keluar`),
+          h('div', null, t('{rx} masuk · {tx} keluar', { rx: bytes(net.rx), tx: bytes(net.tx) })),
           h('div', { class: 'tilesub' }, net.name + (net.speed > 0 ? ' · ' + speed(net.speed) : '')))));
 
     const c = o.containers;
@@ -322,47 +324,47 @@ export default function overview(el, ctx) {
     const stopped = c.total - running;
     clear(row2,
       h('div', { class: 'card' },
-        h('div', { class: 'cardhead' }, h('h2', { class: 'grow' }, 'Container'), h('a', { class: 'btn sm', href: '#/docker' }, 'Lihat semua')),
+        h('div', { class: 'cardhead' }, h('h2', { class: 'grow' }, t('Container')), h('a', { class: 'btn sm', href: '#/docker' }, t('Lihat semua'))),
         c.error ? h('p', { class: 'bad' }, c.error) :
           h('div', null,
             h('div', { class: 'row', style: { margin: '6px 0 8px' } },
               h('span', { class: 'big', style: { fontSize: '52px', marginTop: 0 } }, running, h('small', null, '/' + c.total)),
-              h('span', { class: 'muted' }, 'berjalan')),
+              h('span', { class: 'muted' }, t('berjalan'))),
             h('p', { class: 'muted', style: { margin: '0 0 8px' } },
-              stopped ? `${stopped} berhenti` : 'semua berjalan',
-              c.states.paused ? ` · ${c.states.paused} dijeda` : '',
-              c.states.restarting ? ` · ${c.states.restarting} restart` : ''),
+              stopped ? t('{n} berhenti', { n: stopped }) : t('semua berjalan'),
+              c.states.paused ? ' · ' + t('{n} dijeda', { n: c.states.paused }) : '',
+              c.states.restarting ? ' · ' + t('{n} restart', { n: c.states.restarting }) : ''),
             c.problems?.length
               ? h('ul', { class: 'list' }, c.problems.slice(0, 5).map((p) => h('li', null, h('span', { class: 'dot ' + (p.state === 'running' ? 'warn' : 'bad') }), h('b', { class: 'grow ellipsis' }, p.name), h('span', { class: 'muted ellipsis', style: { maxWidth: '50%' } }, p.status))))
-              : h('p', { class: 'muted', style: { margin: 0 } }, h('span', { class: 'dot ok' }), ' Tidak ada container bermasalah.'))),
+              : h('p', { class: 'muted', style: { margin: 0 } }, h('span', { class: 'dot ok' }), ' ', t('Tidak ada container bermasalah.')))),
       h('div', { class: 'card' },
-        h('div', { class: 'cardhead' }, h('h2', { class: 'grow' }, '24 jam'),
+        h('div', { class: 'cardhead' }, h('h2', { class: 'grow' }, t('24 jam')),
           h('div', { class: 'legend' },
             h('span', null, h('i', { style: { background: COLOR.cpu } }), 'CPU'),
-            h('span', null, h('i', { style: { background: COLOR.mem } }), 'Memori'),
+            h('span', null, h('i', { style: { background: COLOR.mem } }), t('Memori')),
             h('span', null, h('i', { style: { background: COLOR.load } }), 'Load')),
-          btn('Rincian', { sm: true, icon: 'arrow', onclick: () => openHistory(hist, o) })),
+          btn(t('Rincian'), { sm: true, icon: 'arrow', onclick: () => openHistory(hist, o) })),
         hist.length > 1
           ? h('div', {
-            class: 'chartlink', role: 'button', tabindex: 0, title: 'Buka rincian riwayat',
+            class: 'chartlink', role: 'button', tabindex: 0, title: t('Buka rincian riwayat'),
             onclick: () => openHistory(hist, o),
             onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openHistory(hist, o); } },
           }, spark(hist, cores))
-          : h('p', { class: 'muted' }, 'Riwayat terkumpul tiap menit. Grafik muncul setelah beberapa menit.'),
-        hist.length > 1 && h('div', { class: 'row muted', style: { fontSize: '12px', marginTop: '6px' } }, h('span', null, unixTime(hist[0].t)), h('span', { class: 'spacer' }), h('span', null, 'Sekarang'))),
+          : h('p', { class: 'muted' }, t('Riwayat terkumpul tiap menit. Grafik muncul setelah beberapa menit.')),
+        hist.length > 1 && h('div', { class: 'row muted', style: { fontSize: '12px', marginTop: '6px' } }, h('span', null, unixTime(hist[0].t)), h('span', { class: 'spacer' }), h('span', null, t('Sekarang')))),
       h('div', { class: 'stack', style: { gap: '20px' } },
         h('div', { class: 'tile orange', style: { minHeight: 0 } },
-          can(ctx.user, 'operator') && h('a', { class: 'shortcut', href: '#/files' }, 'File', icon('arrow', 22)),
-          can(ctx.user, 'operator') && h('a', { class: 'shortcut', href: '#/db' }, 'Database', icon('arrow', 22)),
-          h('a', { class: 'shortcut', href: '#/docker' }, 'Log container', icon('arrow', 22))),
+          can(ctx.user, 'operator') && h('a', { class: 'shortcut', href: '#/files' }, t('File'), icon('arrow', 22)),
+          can(ctx.user, 'operator') && h('a', { class: 'shortcut', href: '#/db' }, t('Database'), icon('arrow', 22)),
+          h('a', { class: 'shortcut', href: '#/docker' }, t('Log container'), icon('arrow', 22))),
         h('div', { class: 'card', style: { flex: 1 } },
-          h('div', { class: 'eyebrow muted' }, 'Backup terakhir'),
+          h('div', { class: 'eyebrow muted' }, t('Backup terakhir')),
           o.backup && o.backup.at
-            ? h('div', null, h('div', { class: 'h2', style: { marginTop: '14px' } }, o.backup.ok ? 'Berhasil' : 'Gagal'),
+            ? h('div', null, h('div', { class: 'h2', style: { marginTop: '14px' } }, o.backup.ok ? t('Berhasil') : t('Gagal')),
               h('p', { class: 'muted', style: { margin: '6px 0 0' } }, `${o.backup.job} · ${unixTime(o.backup.at)}`, o.backup.ok ? ` · ${bytes(o.backup.size)}` : ''),
               !o.backup.ok && h('p', { class: 'bad', style: { margin: '6px 0 0' } }, o.backup.error))
-            : h('div', null, h('div', { class: 'h2', style: { marginTop: '14px' } }, 'Belum ada'),
-              h('p', { class: 'muted', style: { margin: '6px 0 0' } }, o.backup?.jobs ? 'Jadwal sudah dibuat, menunggu giliran.' : 'Atur jadwal di menu Backup.')))));
+            : h('div', null, h('div', { class: 'h2', style: { marginTop: '14px' } }, t('Belum ada')),
+              h('p', { class: 'muted', style: { margin: '6px 0 0' } }, o.backup?.jobs ? t('Jadwal sudah dibuat, menunggu giliran.') : t('Atur jadwal di menu Backup.'))))));
 
     // Specs: what the machine actually is, next to what it is using.
     const platform = host.platform;
@@ -371,50 +373,50 @@ export default function overview(el, ctx) {
     const nets = (host.nets || []).map((n) => n.name + (n.speed > 0 ? ' ' + speed(n.speed) : ''));
     clear(row3,
       h('div', { class: 'card' },
-        h('div', { class: 'cardhead' }, h('h2', { class: 'grow' }, 'Spesifikasi'), h('span', { class: 'muted', style: { fontSize: '12px' } }, 'dari host')),
+        h('div', { class: 'cardhead' }, h('h2', { class: 'grow' }, t('Spesifikasi')), h('span', { class: 'muted', style: { fontSize: '12px' } }, t('dari host'))),
         h('dl', { class: 'specs' },
-          platformName && specItem('Platform', platformName, platform.bios),
+          platformName && specItem(t('Platform'), platformName, platform.bios),
           specItem('CPU', cpuSpec.model || '–'),
-          specItem('Inti', `${cores} vCPU${cpuSpec.physical && cpuSpec.physical !== cores ? ` · ${cpuSpec.physical} fisik` : ''}${cpuSpec.cacheKB ? ` · cache ${bytes(cpuSpec.cacheKB * 1024)}` : ''}`),
-          specItem('Memori', `${bytes(mem.total)} RAM · swap ${bytes(mem.swapTotal)}`),
-          specItem('Disk', disks.length ? disks.join(' · ') : '–'),
-          specItem('Jaringan', nets.length ? nets.join(' · ') : '–'),
-          specItem('Sistem', [host.os, host.arch].filter(Boolean).join(' · ') || '–'),
+          specItem(t('Inti'), [`${cores} vCPU`, cpuSpec.physical && cpuSpec.physical !== cores && t('{n} fisik', { n: cpuSpec.physical }), cpuSpec.cacheKB && t('cache {size}', { size: bytes(cpuSpec.cacheKB * 1024) })].filter(Boolean).join(' · ')),
+          specItem(t('Memori'), t('{total} RAM · swap {swap}', { total: bytes(mem.total), swap: bytes(mem.swapTotal) })),
+          specItem(t('Disk'), disks.length ? disks.join(' · ') : '–'),
+          specItem(t('Jaringan'), nets.length ? nets.join(' · ') : '–'),
+          specItem(t('Sistem'), [host.os, host.arch].filter(Boolean).join(' · ') || '–'),
           specItem('Kernel', host.kernel || '–'),
-          specItem('Zona waktu', host.location || host.zone || '–'),
-          specItem('Boot', host.bootedAt ? unixTime(host.bootedAt) : '–'))),
+          specItem(t('Zona waktu'), host.location || host.zone || '–'),
+          specItem(t('Boot'), host.bootedAt ? unixTime(host.bootedAt) : '–'))),
       h('div', { class: 'card' },
-        h('div', { class: 'cardhead' }, h('h2', { class: 'grow' }, 'Proses & I/O'), h('span', { class: 'muted', style: { fontSize: '12px' } }, 'sekarang')),
-        h('div', { class: 'breakdown', title: 'Pembagian waktu CPU' },
-          [['User', br.user, 'var(--accent)'], ['System', br.sys, 'var(--violet)'], ['I/O wait', br.iowait, 'var(--orange)'], ['Steal', br.steal, 'var(--warn)'], ['Idle', br.idle, 'var(--line)']]
+        h('div', { class: 'cardhead' }, h('h2', { class: 'grow' }, t('Proses & I/O')), h('span', { class: 'muted', style: { fontSize: '12px' } }, t('sekarang'))),
+        h('div', { class: 'breakdown', title: t('Pembagian waktu CPU') },
+          [[t('User'), br.user, 'var(--accent)'], [t('System'), br.sys, 'var(--violet)'], [t('I/O wait'), br.iowait, 'var(--orange)'], [t('Steal'), br.steal, 'var(--warn)'], [t('Idle'), br.idle, 'var(--line)']]
             .map(([label, v, color]) => h('i', { style: { width: Math.max(0, Math.min(100, v || 0)) + '%', background: color }, title: `${label}: ${pct(v || 0)}` }))),
         h('div', { class: 'legend', style: { margin: '8px 0 14px', flexWrap: 'wrap', gap: '10px' } },
-          [['User', br.user, 'var(--accent)'], ['System', br.sys, 'var(--violet)'], ['I/O wait', br.iowait, 'var(--orange)'], ['Steal', br.steal, 'var(--warn)'], ['Idle', br.idle, 'var(--line)']]
+          [[t('User'), br.user, 'var(--accent)'], [t('System'), br.sys, 'var(--violet)'], [t('I/O wait'), br.iowait, 'var(--orange)'], [t('Steal'), br.steal, 'var(--warn)'], [t('Idle'), br.idle, 'var(--line)']]
             .map(([label, v, color]) => h('span', null, h('i', { style: { background: color } }), `${label} ${pct(v || 0)}`))),
         h('dl', { class: 'specs' },
-          specItem('Proses', `${procs.running ?? '–'} berjalan · ${procs.threads ?? '–'} thread · ${procs.blocked ?? 0} blocked`),
-          specItem('Sejak boot', `${compact(procs.forks)} fork · ${compact(procs.contextSwitches)} ctx switch`),
-          specItem('Disk I/O', `baca ${rate(io.read || 0)} · tulis ${rate(io.write || 0)}`),
-          specItem('Jaringan', `masuk ${rate(o.rx)} · keluar ${rate(o.tx)}`),
-          specItem('Memori cache', bytes(mem.cache)),
-          specItem('Swap terpakai', `${bytes(mem.swapUsed)} / ${bytes(mem.swapTotal)}`))),
+          specItem(t('Proses'), t('{running} berjalan · {threads} thread · {blocked} blocked', { running: procs.running ?? '–', threads: procs.threads ?? '–', blocked: procs.blocked ?? 0 })),
+          specItem(t('Sejak boot'), t('{forks} fork · {ctx} ctx switch', { forks: compact(procs.forks), ctx: compact(procs.contextSwitches) })),
+          specItem(t('Disk I/O'), t('baca {r} · tulis {w}', { r: rate(io.read || 0), w: rate(io.write || 0) })),
+          specItem(t('Jaringan'), t('masuk {rx} · keluar {tx}', { rx: rate(o.rx), tx: rate(o.tx) })),
+          specItem(t('Memori cache'), bytes(mem.cache)),
+          specItem(t('Swap terpakai'), `${bytes(mem.swapUsed)} / ${bytes(mem.swapTotal)}`))),
       h('div', { class: 'card' },
-        h('div', { class: 'cardhead' }, h('h2', { class: 'grow' }, 'Konsumsi teratas'), h('a', { class: 'btn sm', href: '#/docker' }, 'Docker')),
+        h('div', { class: 'cardhead' }, h('h2', { class: 'grow' }, t('Konsumsi teratas')), h('a', { class: 'btn sm', href: '#/docker' }, 'Docker')),
         c.top?.length
           ? h('ul', { class: 'list' }, c.top.map((t) => h('li', null,
             h('a', { class: 'grow ellipsis', href: '#/docker', title: t.name }, t.name),
             h('span', { class: 'mono muted', style: { fontSize: '12px' } }, pct(t.cpu)),
             h('span', { class: 'mono', style: { fontSize: '12px', textAlign: 'right' } },
               bytes(t.mem), t.memLimit ? h('span', { class: 'faint' }, ' / ' + bytes(t.memLimit)) : null))))
-          : h('p', { class: 'muted', style: { margin: 0 } }, 'Menunggu sampel resource dari Docker. Angka muncul beberapa detik setelah dashboard membaca container.')));
+          : h('p', { class: 'muted', style: { margin: 0 } }, t('Menunggu sampel resource dari Docker. Angka muncul beberapa detik setelah dashboard membaca container.'))));
 
     const totalUsed = (o.disks || []).reduce((s, d) => s + d.used, 0);
     const totalFree = (o.disks || []).reduce((s, d) => s + d.free, 0);
     clear(disksCard,
-      h('div', { class: 'cardhead' }, h('h2', { class: 'grow' }, 'Penyimpanan'),
-        h('span', { class: 'muted' }, `${(o.disks || []).length} filesystem · ${bytes(totalUsed)} terpakai · ${bytes(totalFree)} sisa`)),
+      h('div', { class: 'cardhead' }, h('h2', { class: 'grow' }, t('Penyimpanan')),
+        h('span', { class: 'muted' }, t('{n} filesystem · {used} terpakai · {free} sisa', { n: (o.disks || []).length, used: bytes(totalUsed), free: bytes(totalFree) }))),
       h('div', { class: 'tablewrap' }, h('table', { class: 't' },
-        h('thead', null, h('tr', null, h('th', null, 'Mount'), h('th', { class: 'hide-sm' }, 'Perangkat'), h('th', null, 'Pemakaian'), h('th', { class: 'num' }, 'Terpakai'), h('th', { class: 'num' }, 'Sisa'), h('th', { class: 'num' }, 'Total'))),
+        h('thead', null, h('tr', null, h('th', null, t('Mount')), h('th', { class: 'hide-sm' }, t('Perangkat')), h('th', null, t('Pemakaian')), h('th', { class: 'num' }, t('Terpakai')), h('th', { class: 'num' }, t('Sisa')), h('th', { class: 'num' }, t('Total')))),
         h('tbody', null, (o.disks || []).map((d) => {
           const p = (d.used / d.total) * 100;
           return h('tr', null, h('td', { class: 'mono' }, d.mount), h('td', { class: 'mono muted hide-sm' }, d.dev + ' · ' + d.fs),
