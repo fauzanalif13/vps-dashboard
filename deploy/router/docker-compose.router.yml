@@ -1,4 +1,4 @@
-# Optional override: let the panel reach the AI Router (OmniRoute/9router) by
+# Optional override: let the panel reach the AI Router (OmniRoute) by
 # container name, so the "AI Router" page can read /v1/models.
 #
 # Aktifkan hanya jika network-nya sudah ada (biasanya dibuat oleh

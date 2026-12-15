@@ -135,7 +135,7 @@ vpsdash setup --dry-run                   # tulis file, jangan jalankan Docker
 | Backup | Jadwal harian/mingguan/manual untuk database atau folder; retensi; unduh/hapus |
 | Cleaning | Analisis disk: cache APT/npm, log lama, `/tmp`, Trash, upload lama, image/container/volume/cache Docker; hapus dengan konfirmasi |
 | Terminal | Shell asli sebagai user Anda + sesi Claude Code satu klik; beberapa tab; sesi tetap jalan saat browser ditutup; upload gambar |
-| AI Router | Kelola `~/ai-router` (9router/OmniRoute), pilih provider/model Claude Code, lihat pemakaian AI (opsional) |
+| AI Router | Kelola `~/ai-router` (OmniRoute), pilih provider/model Claude Code, lihat pemakaian AI (opsional) |
 | Aktivitas | Audit log berantai SHA-256 dengan verifikasi |
 | Dokumentasi | Panduan singkat di dalam aplikasi |
 | Pengaturan | Nama server, sesi & kunci login, folder & batas file, container dilindungi, DB, backup, pengguna & peran, 2FA |
@@ -192,7 +192,7 @@ Agar tetap jalan setelah reboot tanpa login SSH, aktifkan linger (mungkin butuh 
 
 ### AI Router
 
-Halaman AI Router dirancang untuk instalasi `~/ai-router` (compose project `ai-router`) dengan 9router/OmniRoute di `127.0.0.1:20128`. Panel perlu bergabung ke network `ai-router_default`:
+Halaman AI Router dirancang untuk instalasi `~/ai-router` (compose project `ai-router`) dengan OmniRoute di `127.0.0.1:20128`. Panel perlu bergabung ke network `ai-router_default`:
 
 ```sh
 vpsdash router on    # hanya jika network sudah ada

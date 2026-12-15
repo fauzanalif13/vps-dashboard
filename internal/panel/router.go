@@ -119,7 +119,7 @@ func routerBases() []string {
 			return out
 		}
 	}
-	return []string{"http://omniroute:20128", "http://9router:20128"}
+	return []string{"http://omniroute:20128"}
 }
 
 // routerHTTP keeps connections to the router alive between page loads; the

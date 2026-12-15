@@ -1,15 +1,14 @@
 import { h, clear, icon, btn, iconBtn, act, poll, api, choose, bytes, pct, empty, loading, toast, fail, confirmDialog, can } from '../ui.js';
 import { openDrawer } from './docker.js';
 
-// ~/ai-router (compose project ai-router): 9router and OmniRoute share
-// 127.0.0.1:20128, so exactly one runs at a time; ai-router_forward
-// publishes that port on the VPS's Tailscale address.
+// ~/vps-system/ai-router (compose project ai-router): OmniRoute on
+// 127.0.0.1:20128; ai-router_forward publishes that port on the VPS's
+// Tailscale address.
 const PROJECT = 'ai-router';
 const PORT = 20128;
 const DIR = '~/vps-system/ai-router';
 const ROUTERS = [
-  { name: '9router', label: '9router', env: 'NR_INITIAL_PASSWORD', text: 'Router asli (JavaScript). Ringan, ±150 MB RAM.' },
-  { name: 'omniroute', label: 'OmniRoute', env: 'OR_INITIAL_PASSWORD', text: 'Fork TypeScript dari 9router: lebih banyak provider, cache & kompresi token. ±500 MB RAM.' },
+  { name: 'omniroute', label: 'OmniRoute', env: 'OR_INITIAL_PASSWORD', text: 'Router AI: banyak provider, cache & kompresi token. ±500 MB RAM.' },
 ];
 
 // The dashboard may be opened as <nama-vps> (forward), vpsdash.*.ts.net
@@ -211,8 +210,13 @@ export default function airouter(el, ctx) {
       h('div', { class: 'chips' },
         h('a', { class: 'btn primary', href: base + '/', target: '_blank', rel: 'noopener noreferrer' }, h('span', { class: 'bi' }, icon('link', 16)), 'Buka dashboard router'))),
     h('div', { class: 'card flat' },
-      h('div', { class: 'cardhead' }, h('h2', null, 'Router aktif'), h('span', { class: 'muted' }, 'Satu alamat, satu router berjalan')),
+      h('div', { class: 'cardhead' }, h('h2', null, 'Router'), h('span', { class: 'muted' }, 'OmniRoute di alamat Tailscale VPS')),
       picker),
+    canAdmin && h('div', { class: 'card flat', style: { marginTop: '16px' } },
+      h('div', { class: 'cardhead' }, h('h2', null, 'API Key AI native')),
+      h('p', { class: 'muted', style: { margin: '0 0 10px', fontSize: '13px' } },
+        'Pakai penyedia AI langsung (OpenAI, Anthropic, Kimi, DeepSeek, atau Custom) tanpa lewat OmniRoute. Key disimpan di server dan tidak pernah dikirim ke browser.'),
+      btn('Atur API Key AI', { icon: 'key', onclick: () => ctx.go('#/settings/ai') })),
     h('div', { class: 'card flat', style: { marginTop: '16px' } },
       h('div', { class: 'cardhead' }, h('h2', null, 'Model Claude Code'), modelNow),
       canAdmin
@@ -241,39 +245,12 @@ export default function airouter(el, ctx) {
         copyRow('Dashboard', base + '/'),
         copyRow('Base URL API', base + '/v1'),
         h('p', { class: 'muted', style: { margin: '6px 0 0' } },
-          'Alamat sama untuk kedua router; hanya bisa dibuka dari perangkat yang login ke Tailscale yang sama (tidak terbuka ke internet). ',
-          'Password awal ada di ', h('code', null, DIR + '/.env'), ' (', h('code', null, 'NR_INITIAL_PASSWORD'), ' untuk 9router, ', h('code', null, 'OR_INITIAL_PASSWORD'), ' untuk OmniRoute); ganti dari Settings masing-masing setelah login. ',
-          'Provider, akun, dan API key disimpan terpisah per router, jadi setelah pindah, aplikasi (Claude Code, Cursor, Cline, dsb.) perlu API key dari router yang aktif.'),
+          'Hanya bisa dibuka dari perangkat yang login ke Tailscale yang sama (tidak terbuka ke internet). ',
+          'Password awal ada di ', h('code', null, DIR + '/.env'), ' (', h('code', null, 'OR_INITIAL_PASSWORD'), '); ganti dari Settings OmniRoute setelah login.'),
         canOp && h('div', { class: 'row wrap', style: { gap: '8px' } },
           btn('Buka folder data', { icon: 'folder', onclick: () => ctx.go('#/files?root=home&path=' + encodeURIComponent('vps-system/ai-router')) })))));
 
   const byName = (n) => (list || []).find((c) => c.name === n);
-
-  const switchTo = async (r) => {
-    const others = ROUTERS.filter((o) => o.name !== r.name).map((o) => byName(o.name)).filter((c) => c && c.state === 'running');
-    const ok = await confirmDialog({
-      title: `Pindah ke ${r.label}?`,
-      text: others.length
-        ? `${others.map((c) => c.name).join(', ')} akan dihentikan dan ${r.label} dijalankan di alamat yang sama. Permintaan AI yang sedang berjalan akan terputus.`
-        : `${r.label} akan dijalankan di ${base}.`,
-      ok: 'Pindah',
-    });
-    if (!ok) return;
-    busy = true; draw();
-    try {
-      for (const c of others) { toast(`Menghentikan ${c.name}…`); await act('docker.power', { name: c.name, op: 'stop' }); }
-      toast(`Menjalankan ${r.label}…`);
-      try {
-        await act('docker.power', { name: r.name, op: 'start' });
-      } catch (e) {
-        // Put the previous router back so the address keeps working.
-        for (const c of others) { try { await act('docker.power', { name: c.name, op: 'start' }); } catch { /* reported below */ } }
-        throw e;
-      }
-      toast(`${r.label} aktif. Tunggu beberapa detik sampai siap.`);
-      setTimeout(() => { if (canAdmin) loadModel(); }, 3000);
-    } catch (e) { fail(e); } finally { busy = false; load(); }
-  };
 
   const power = async (c, op) => {
     const label = op === 'restart' ? 'Restart' : op === 'stop' ? 'Hentikan' : 'Jalankan';
@@ -303,17 +280,14 @@ export default function airouter(el, ctx) {
           on && h('span', { class: 'badge accent' }, 'aktif')),
         h('span', { class: 'muted', style: { fontSize: '13px' } }, r.text),
         h('span', { class: 'mono muted', style: { fontSize: '12px' } }, c ? c.status : 'belum dibuat'),
-        canOp && !on && (c
-          ? btn(`Pindah ke ${r.label}`, { kind: 'primary', icon: 'play', sm: true, disabled: busy, onclick: () => switchTo(r) })
-          : h('span', { class: 'muted', style: { fontSize: '12px' } }, `Buat dulu: cd ${DIR} && ./switch.sh ${r.name}`)));
+        canOp && !c && h('span', { class: 'muted', style: { fontSize: '12px' } }, `Buat dulu: cd ${DIR} && docker compose up -d`));
     }));
     summary.textContent = `${mine.filter((c) => c.state === 'running').length} berjalan dari ${mine.length}`;
     if (!mine.length) {
-      return clear(tbody, h('tr', null, h('td', { colspan: 6 }, empty('AI router belum terpasang', `Jalankan: cd ${DIR} && ./switch.sh 9router`))));
+      return clear(tbody, h('tr', null, h('td', { colspan: 6 }, empty('AI router belum terpasang', `Jalankan: cd ${DIR} && docker compose up -d`))));
     }
     clear(tbody, mine.map((c) => {
       const up = c.state === 'running';
-      const isRouter = ROUTERS.some((r) => r.name === c.name);
       return h('tr', null,
         h('td', null, h('button', { class: 'linklike', onclick: () => canOp && openDrawer(c, 'logs', ctx) },
           h('span', { class: 'dot ' + stateDot(c) }), h('span', { class: 'ellipsis' }, c.name))),
@@ -322,10 +296,9 @@ export default function airouter(el, ctx) {
         h('td', { class: 'num' }, up && c.cpu != null ? pct(c.cpu) : '–'),
         h('td', { class: 'num' }, up && c.mem != null ? bytes(c.mem) : '–'),
         h('td', { class: 'act' },
-          // Starting a stopped router here would clash on the port: use the picker.
           canOp && (up
             ? [iconBtn('restart', 'Restart', () => power(c, 'restart'), { sm: true, disabled: busy }), iconBtn('stop', 'Hentikan', () => power(c, 'stop'), { sm: true, disabled: busy })]
-            : !isRouter && iconBtn('play', 'Jalankan', () => power(c, 'start'), { sm: true })),
+            : iconBtn('play', 'Jalankan', () => power(c, 'start'), { sm: true })),
           canOp && iconBtn('logs', 'Log', () => openDrawer(c, 'logs', ctx), { sm: true }),
           canOp && iconBtn('info', 'Detail', () => openDrawer(c, 'info', ctx), { sm: true })));
     }));

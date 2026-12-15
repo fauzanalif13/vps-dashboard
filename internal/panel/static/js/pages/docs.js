@@ -61,7 +61,7 @@ const SECTIONS = [
   {
     key: 'airouter', title: 'AI Router & pemakaian', icon: 'network',
     body: [
-      p('9router dan OmniRoute memakai alamat yang sama (', code(':20128'), '), jadi hanya satu yang berjalan. Pindah router dari kartu ', h('b', null, 'Router aktif'), '.'),
+      p('OmniRoute berjalan di ', code(':20128'), ' dan hanya terbuka lewat Tailscale. API Key AI native (tanpa router) diatur dari kartu ', h('b', null, 'API Key AI native'), '.'),
       ul(
         li(h('b', null, 'Model Claude Code (global)'), ': tombol Provider/Model + ', h('b', null, 'Simpan model'), ' (admin). Berlaku untuk sesi baru.'),
         li(h('b', null, 'Pemakaian AI'), ': 24 jam / 7 hari / 30 hari — permintaan, token masuk/keluar/cache, rata-rata durasi, terakhir dipakai.'),
@@ -119,10 +119,10 @@ const SECTIONS = [
         ['Terminal: layanan belum berjalan', 'systemctl --user status vpsdash-term; pasang ulang deploy/term/install.sh (sesi berakhir).'],
         ['Daftar model kosong/error', 'Router aktif; panel di network ai-router_default; key di ~/.claude/settings.json cocok.'],
         ['Model error 429/404/5xx', 'Batas/kuota provider atau model usang. Pakai Otomatis atau provider lain; cek petunjuk status di pemilih.'],
-        ['Pemakaian AI kosong', 'Belum ada request pada rentang itu, atau router yang aktif 9router.'],
+        ['Pemakaian AI kosong', 'Belum ada request pada rentang itu, atau OmniRoute sedang mati.'],
         ['Build dashboard gagal', 'docker logs vpsdash_sync; jalankan go test ./... dan docker compose build.'],
       ]),
-      pre('docker ps\ndocker logs --tail 100 vpsdash_panel\ndocker logs --tail 100 vpsdash_sync\nsystemctl --user status vpsdash-term\ncd ~/vps-system/ai-router && ./switch.sh'),
+      pre('docker ps\ndocker logs --tail 100 vpsdash_panel\ndocker logs --tail 100 vpsdash_sync\nsystemctl --user status vpsdash-term\ncd ~/vps-system/ai-router && docker compose up -d'),
     ],
   },
 ];

@@ -294,10 +294,10 @@ function ai(el) {
       h('div', { class: 'row', style: { gap: '8px', alignItems: 'center' } },
         h('b', { class: 'grow' }, 'Router bawaan'),
         on && h('span', { class: 'badge accent' }, 'aktif')),
-      h('span', { class: 'muted', style: { fontSize: '13px' } }, '9router / OmniRoute yang terpasang di VPS ini. Claude Code memakainya secara bawaan.'),
+      h('span', { class: 'muted', style: { fontSize: '13px' } }, 'OmniRoute yang terpasang di VPS ini. Claude Code memakainya secara bawaan.'),
       r.baseURL && h('span', { class: 'mono muted', style: { fontSize: '12px' } }, 'Base URL: ' + r.baseURL + (r.model ? ' · model ' + r.model : '')),
       h('div', null, btn(on ? 'Aktif' : 'Kembali ke router bawaan', { kind: 'primary', icon: 'play', sm: true, disabled: on, onclick: async () => {
-        if (!(await confirmDialog({ title: 'Kembali ke router bawaan?', text: 'Claude Code di VPS ini kembali memakai AI Router (9router / OmniRoute). Sesi yang sedang berjalan tidak berubah.', ok: 'Kembali' }))) return;
+        if (!(await confirmDialog({ title: 'Kembali ke router bawaan?', text: 'Claude Code di VPS ini kembali memakai AI Router (OmniRoute). Sesi yang sedang berjalan tidak berubah.', ok: 'Kembali' }))) return;
         try { await act('ai.provider.use', { id: 'router' }); toast('Router bawaan aktif.'); load(); } catch (e) { fail(e); }
       } })));
   };
