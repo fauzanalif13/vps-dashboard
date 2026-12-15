@@ -44,6 +44,7 @@ type Metrics struct {
 	prevDisk [2]uint64 // sectors read, sectors written
 	prevNet  [2]uint64
 	prevAt   time.Time
+	lastPeak float64 // highest 5 s CPU reading in the last finished minute
 }
 
 func newMetrics(a *Agent) *Metrics { return &Metrics{a: a} }
@@ -271,6 +272,12 @@ func (m *Metrics) sample() {
 			avg.DiskW += x.DiskW
 		}
 		n := float64(len(m.acc))
+		m.lastPeak = 0
+		for _, x := range m.acc {
+			if x.CPU > m.lastPeak {
+				m.lastPeak = x.CPU
+			}
+		}
 		avg = Sample{T: now.Unix(), CPU: avg.CPU / n, User: avg.User / n, Sys: avg.Sys / n, Iowait: avg.Iowait / n,
 			Steal: avg.Steal / n, Mem: avg.Mem / n, Load: avg.Load / n, Rx: avg.Rx / n, Tx: avg.Tx / n,
 			DiskR: avg.DiskR / n, DiskW: avg.DiskW / n}
@@ -280,6 +287,12 @@ func (m *Metrics) sample() {
 		}
 		m.acc = m.acc[:0]
 	}
+}
+
+func (m *Metrics) peakCPU() float64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.lastPeak
 }
 
 func (m *Metrics) loop(ctx context.Context) {

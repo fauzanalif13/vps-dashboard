@@ -1,3 +1,22 @@
 // English strings for activity. Key = the Indonesian source string used in t().
 export default {
+  'Saring: pengguna, aksi, target…': 'Filter: user, action, target…',
+  'Akti|vitas.': 'Activ|ity.',
+  'Setiap perubahan dan setiap pembacaan data sensitif dicatat oleh agent sebelum dijalankan. Tiap baris membawa hash baris sebelumnya, jadi baris yang dihapus atau diubah akan ketahuan.': 'Every change and every read of sensitive data is logged by the agent before it runs. Each row carries the hash of the previous row, so a deleted or altered row is detected.',
+  'Waktu': 'Time',
+  'Pengguna': 'User',
+  'Aksi': 'Action',
+  'Target': 'Target',
+  'Hasil': 'Result',
+  'ditolak': 'denied',
+  'gagal': 'failed',
+  'mulai': 'started',
+  'Rantai utuh · {n} catatan': 'Chain intact · {n} entries',
+  'Rantai rusak: {error}': 'Chain broken: {error}',
+  'Pernah direset': 'Was reset',
+  '{from}–{to} dari {total}': '{from}–{to} of {total}',
+  'Lebih baru': 'Newer',
+  'Lebih lama': 'Older',
+  'Muat ulang': 'Reload',
+  'Tidak ada catatan': 'No entries',
 };
