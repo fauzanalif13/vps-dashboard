@@ -65,7 +65,7 @@ export default function clean(el, ctx) {
         h('span', { class: 'badge' }, t('{n} item', { n: total })),
         h('span', { class: 'badge' }, catLabel[it.category] ? t(catLabel[it.category]) : it.category),
         it.truncated && h('span', { class: 'badge warn' }, t('sebagian tidak dihitung'))),
-      paths.length > 1 && h('div', null,
+      paths.length > 0 && h('div', null,
         h('div', { class: 'eyebrow muted', style: { marginBottom: '6px' } }, t('Lokasi')),
         h('ul', { class: 'list' }, paths.map((p) => h('li', null, h('span', { class: 'mono', style: { fontSize: '12px', overflowWrap: 'anywhere' } }, p))))),
       h('div', null,
