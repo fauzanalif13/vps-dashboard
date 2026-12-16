@@ -731,8 +731,9 @@ function bot(el, ctx, admin) {
     const forward = h('textarea', { class: 'field', style: { minHeight: '90px' } });
     forward.value = (b.templates && b.templates.forward) || '';
 
-    const save = btn(t('Simpan pengaturan bot'), { kind: 'primary', icon: 'check', onclick: async () => {
-      save.disabled = true;
+    const saveBot = async (ev) => {
+      const button = ev && ev.currentTarget;
+      if (button) button.disabled = true;
       try {
         const payload = {
           enabled: enabled.checked,
@@ -753,8 +754,11 @@ function bot(el, ctx, admin) {
         await api('/api/notify/bot', { method: 'POST', body: payload });
         toast(t('Pengaturan bot disimpan.'));
         await load();
-      } catch (e) { fail(e); } finally { save.disabled = false; }
-    } });
+      } catch (e) { fail(e); } finally { if (button) button.disabled = false; }
+    };
+    // One button node can only live in one parent at a time; create a fresh
+    // button for every section so each one stays visible.
+    const makeSave = () => btn(t('Simpan pengaturan bot'), { kind: 'primary', icon: 'check', onclick: saveBot });
     const reset = btn(t('Kembalikan template bawaan'), { icon: 'refresh', onclick: () => {
       const d = config.botDefaults || {};
       greet.value = d.greeting || ''; help.value = d.help || ''; unknown.value = d.unknown || ''; forward.value = d.forward || '';
@@ -884,7 +888,7 @@ function bot(el, ctx, admin) {
           t('pesan berawalan '), h('b', null, '!'), t(' dikirim langsung ke terminal (contoh '),
           h('b', null, '!lanjutkan pekerjaan'), t(', '), h('b', null, '!#2 teks'), t(', '),
           h('b', null, '!baru claude'), t(' / '), h('b', null, '!baru shell'), t('). Selain itu semua pesan dijawab natural oleh asisten.')),
-        h('div', null, save)),
+        h('div', null, makeSave())),
 
       section(t('Model AI & percakapan'), t('Asisten memakai AI Router (OmniRoute) dengan API key yang sama seperti Claude Code. Kosongkan model untuk mengikuti model router aktif.'),
         h('label', { class: 'lbl' }, t('Model AI'), modelInput, modelList,
@@ -896,14 +900,14 @@ function bot(el, ctx, admin) {
           h('label', { class: 'lbl' }, t('Jeda mengetik (ms)'), delay)),
         h('p', { class: 'muted', style: { margin: 0, fontSize: '12.5px' } },
           t('Jeda mengetik menampilkan indikator "sedang mengetik" dan menunda balasan sebentar agar terasa natural (0 = mati). Siaran data VPS terkini otomatis disertakan ke model.')),
-        h('div', null, save)),
+        h('div', null, makeSave())),
 
       section(t('Kepribadian & pengetahuan'), t('Atur gaya bahasa dan informasi khusus yang selalu diketahui asisten. Perubahan berlaku setelah disimpan.'),
         h('label', { class: 'lbl' }, t('Kepribadian / instruksi sistem'), persona,
           h('span', { class: 'hint' }, t('Gaya bicara, bahasa, panjang jawaban, aturan khusus. Data VPS terkini ditambahkan otomatis oleh sistem.'))),
         h('label', { class: 'lbl' }, t('Pengetahuan tambahan'), knowledge,
           h('span', { class: 'hint' }, t('Misalnya nama pemilik, proyek penting, kontak, aturan operasional, atau FAQ yang perlu dijawab asisten.'))),
-        h('div', null, save)),
+        h('div', null, makeSave())),
 
       section(t('Uji coba percakapan'), t('Coba langsung dari dashboard tanpa mengirim WhatsApp. Percakapan uji ikut memakai riwayat dan konfigurasi yang sudah disimpan.'),
         testStream.box,
@@ -918,7 +922,7 @@ function bot(el, ctx, admin) {
         h('label', { class: 'lbl' }, t('Menu / bantuan'), help),
         h('label', { class: 'lbl' }, t('Tidak dipahami'), unknown),
         h('label', { class: 'lbl' }, t('Konfirmasi pesan diteruskan ke terminal'), forward),
-        h('div', { class: 'row wrap' }, reset, save)),
+        h('div', { class: 'row wrap' }, reset, makeSave())),
 
       h('div', { class: 'card flat' },
         h('div', { class: 'cardhead' }, h('h2', null, t('Log aktivitas bot')), h('span', { class: 'muted', style: { fontSize: '12.5px' } }, t('{n} aktivitas terakhir', { n: (config.botLog || []).length }))),
