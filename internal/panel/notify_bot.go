@@ -630,6 +630,53 @@ func (n *notifyService) answerBackup(ctx context.Context, server string) string 
 	return b.String()
 }
 
+type termView struct {
+	sess termSessionInfo
+	kind string // claude | shell (detected from the live process when possible)
+	hw   *pollTerminal
+}
+
+func (n *notifyService) termViews(ctx context.Context) ([]termView, error) {
+	c, cancel := context.WithTimeout(ctx, 6*time.Second)
+	sessions, err := n.listTermSessions(c)
+	cancel()
+	if err != nil {
+		return nil, err
+	}
+	live := n.liveState().Terminals
+	used := map[int]bool{}
+	var out []termView
+	for _, s := range sessions {
+		if !s.Alive {
+			continue
+		}
+		v := termView{sess: s, kind: s.Kind}
+		best, bestDiff := -1, int64(6)
+		for hi, hw := range live {
+			if used[hi] {
+				continue
+			}
+			diff := hw.Started - s.Started/1000
+			if diff < 0 {
+				diff = -diff
+			}
+			if diff <= bestDiff {
+				best, bestDiff = hi, diff
+			}
+		}
+		if best >= 0 {
+			used[best] = true
+			hw := live[best]
+			v.hw = &hw
+			if hw.Kind != "" {
+				v.kind = hw.Kind
+			}
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
 func kindLabelBot(kind string) string {
 	if kind == "claude" {
 		return "Claude Code"
@@ -638,44 +685,14 @@ func kindLabelBot(kind string) string {
 }
 
 func (n *notifyService) answerTerminal(ctx context.Context, server string) string {
-	live := n.liveState()
-	c, cancel := context.WithTimeout(ctx, 6*time.Second)
-	sessions, err := n.listTermSessions(c)
-	cancel()
+	views, err := n.termViews(ctx)
 	var b strings.Builder
-	if err == nil && len(sessions) > 0 {
-		var alive []termSessionInfo
-		for _, s := range sessions {
-			if s.Alive {
-				alive = append(alive, s)
-			}
-		}
-		if len(alive) == 0 {
-			fmt.Fprintf(&b, "Tidak ada sesi terminal aktif di VPS %s. Buat sesi baru lewat chat: !baru claude atau !baru shell.", server)
-			return b.String()
-		}
-		fmt.Fprintf(&b, "Sesi terminal aktif di VPS %s (%d):\n", server, len(alive))
-		used := map[int]bool{}
-		for i, s := range alive {
-			fmt.Fprintf(&b, "%d) %s — %s\n", i+1, kindLabelBot(s.Kind), s.Title)
-			// Match the hostwatch process snapshot (same kind, start time within a few seconds).
-			best := -1
-			for hi, hw := range live.Terminals {
-				if used[hi] || hw.Kind != s.Kind {
-					continue
-				}
-				diff := hw.Started - s.Started/1000
-				if diff < 0 {
-					diff = -diff
-				}
-				if diff <= 5 {
-					best = hi
-					break
-				}
-			}
-			if best >= 0 {
-				used[best] = true
-				hw := live.Terminals[best]
+	if err == nil && len(views) > 0 {
+		fmt.Fprintf(&b, "Sesi terminal aktif di VPS %s (%d):\n", server, len(views))
+		for i, v := range views {
+			fmt.Fprintf(&b, "%d) %s — %s\n", i+1, kindLabelBot(v.kind), v.sess.Title)
+			if v.hw != nil {
+				hw := v.hw
 				cmd := hw.Active
 				if cmd == "" {
 					cmd = hw.Command
@@ -695,6 +712,12 @@ func (n *notifyService) answerTerminal(ctx context.Context, server string) strin
 		b.WriteString("\nKirim pesan ke terminal: *!teks* (otomatis ke Claude Code terbaru) atau *!#2 teks* untuk sesi nomor 2. Sesi baru: *!baru claude* / *!baru shell*.")
 		return b.String()
 	}
+	if err == nil {
+		fmt.Fprintf(&b, "Tidak ada sesi terminal aktif di VPS %s. Buat sesi baru lewat chat: !baru claude atau !baru shell.", server)
+		return b.String()
+	}
+	// Terminal service unavailable: fall back to the hostwatch process view.
+	live := n.liveState()
 	if len(live.Terminals) == 0 {
 		fmt.Fprintf(&b, "Tidak ada sesi terminal yang sedang berjalan di VPS %s.", server)
 		return b.String()
@@ -779,40 +802,32 @@ func (n *notifyService) handleTerminalForward(ctx context.Context, raw, server s
 	if body == "" {
 		return "Tulis pesan setelah penanda sesi. Contoh: !#1 lanjutkan."
 	}
-	c, cancel := context.WithTimeout(ctx, 6*time.Second)
-	sessions, err := n.listTermSessions(c)
-	cancel()
+	views, err := n.termViews(ctx)
 	if err != nil {
 		return "Tidak bisa membaca sesi terminal: " + err.Error()
 	}
-	var alive []termSessionInfo
-	for _, s := range sessions {
-		if s.Alive {
-			alive = append(alive, s)
-		}
-	}
-	if len(alive) == 0 {
+	if len(views) == 0 {
 		return "Tidak ada sesi terminal aktif. Buat sesi baru dengan *!baru claude* atau *!baru shell*."
 	}
-	var target *termSessionInfo
+	var target *termView
 	if targetIdx > 0 {
-		if targetIdx > len(alive) {
-			return fmt.Sprintf("Sesi #%d tidak ada. Saat ini ada %d sesi aktif; ketik *terminal* untuk daftar.", targetIdx, len(alive))
+		if targetIdx > len(views) {
+			return fmt.Sprintf("Sesi #%d tidak ada. Saat ini ada %d sesi aktif; ketik *terminal* untuk daftar.", targetIdx, len(views))
 		}
-		target = &alive[targetIdx-1]
+		target = &views[targetIdx-1]
 	} else {
-		for i := len(alive) - 1; i >= 0; i-- {
-			if alive[i].Kind == "claude" {
-				target = &alive[i]
+		for i := len(views) - 1; i >= 0; i-- {
+			if views[i].kind == "claude" {
+				target = &views[i]
 				break
 			}
 		}
 		if target == nil {
-			target = &alive[len(alive)-1]
+			target = &views[len(views)-1]
 		}
 	}
 	c2, cancel2 := context.WithTimeout(ctx, 10*time.Second)
-	err = n.sendTermInput(c2, target.ID, body)
+	err = n.sendTermInput(c2, target.sess.ID, body)
 	cancel2()
 	if err != nil {
 		return "Gagal mengirim pesan ke terminal: " + err.Error()
@@ -826,9 +841,9 @@ func (n *notifyService) handleTerminalForward(ctx context.Context, raw, server s
 		tpl = defaultBotTemplates.Forward
 	}
 	return replaceNoteVars(tpl, map[string]string{
-		"server": server, "jenis": kindLabelBot(target.Kind), "judul": target.Title,
+		"server": server, "jenis": kindLabelBot(target.kind), "judul": target.sess.Title,
 		"pesan": clipRunes(body, 500), "waktu": time.Now().In(loc).Format("02 Jan 2006 15:04"),
-		"sesi": target.ID, "id": target.ID,
+		"sesi": target.sess.ID, "id": target.sess.ID,
 	})
 }
 
