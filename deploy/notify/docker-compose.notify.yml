@@ -1,9 +1,9 @@
 # Optional override: WhatsApp notification gateway (wa-go) + panel wiring.
 #
-# The wa-go image is built from its own repository (github.com/fauzanalif13/wa-go)
-# and tagged wa-go:local on this host:
+# The wa-go image is built from its own repository and tagged wa-go:local
+# on this host:
 #
-#   cd ~/vps-system/wa-go && docker build -t wa-go:local .
+#   cd ~/wa-go && docker build -t wa-go:local .
 #
 # Enable by adding this file to COMPOSE_FILE in .env:
 #   COMPOSE_FILE=docker-compose.yml:deploy/router/docker-compose.router.yml:deploy/notify/docker-compose.notify.yml

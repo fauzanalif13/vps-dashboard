@@ -7,10 +7,10 @@ import (
 )
 
 func TestEncodeProjectPath(t *testing.T) {
-	if got := encodeProjectPath("/home/user/vps-system/vps-dashboard"); got != "-home-vps-vps-system-vps-dashboard" {
+	if got := encodeProjectPath("/home/user/projects/vps-dashboard"); got != "-home-user-projects-vps-dashboard" {
 		t.Fatalf("got %q", got)
 	}
-	if got := encodeProjectPath("/home/user/exampleapp.example_web"); got != "-home-vps-exampleapp-example-web" {
+	if got := encodeProjectPath("/home/user/projects/example.web_app"); got != "-home-user-projects-example-web-app" {
 		t.Fatalf("got %q", got)
 	}
 }

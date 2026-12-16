@@ -2,7 +2,7 @@
 export default {
   // sidebar and header
   'Platform': 'Platform', 'Data': 'Data', 'Admin': 'Admin',
-  'Ringkasan': 'Overview', 'Notifikasi': 'Notifications', 'Asisten WA': 'WA Assistant', 'Source Monitoring': 'Source Monitoring', 'Monitoring': 'Monitoring',
+  'Ringkasan': 'Overview', 'Notifikasi': 'Notifications', 'Source Monitoring': 'Source Monitoring', 'Monitoring': 'Monitoring',
   'File': 'Files', 'Cleaning': 'Cleaning', 'Database': 'Database', 'Terminal': 'Terminal', 'AI Router': 'AI Router',
   'Backup¦menu': 'Backups', 'Pulihkan¦menu': 'Restore', 'Aktivitas': 'Activity', 'Dokumentasi': 'Documentation', 'Pengaturan': 'Settings',
   'Menu utama': 'Main menu', 'Navigasi cepat': 'Quick navigation', 'Menu': 'Menu', 'Panel server': 'Server panel',

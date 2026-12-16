@@ -22,21 +22,21 @@ func synthMonitor(t *testing.T, days int) *Agent {
 		ph := float64(i) / 20
 		cpu := 25 + 20*math.Sin(ph)
 		rec := monRec{
-			S:       Sample{T: ts, CPU: cpu, User: cpu * .7, Sys: cpu * .3, Iowait: 2 + math.Abs(math.Sin(ph*3))*3, Mem: 60 + 15*math.Sin(ph/3), Load: 1.2 + math.Sin(ph), Rx: 40e3 + 30e3*math.Abs(math.Sin(ph)), Tx: 90e3 + 50e3*math.Abs(math.Cos(ph)), DiskR: 1e5, DiskW: 3e5},
-			MemTot:  4 << 30, MaxCPU: cpu + 20, MaxMem: 60 + 15*math.Sin(ph/3) + 3,
+			S:      Sample{T: ts, CPU: cpu, User: cpu * .7, Sys: cpu * .3, Iowait: 2 + math.Abs(math.Sin(ph*3))*3, Mem: 60 + 15*math.Sin(ph/3), Load: 1.2 + math.Sin(ph), Rx: 40e3 + 30e3*math.Abs(math.Sin(ph)), Tx: 90e3 + 50e3*math.Abs(math.Cos(ph)), DiskR: 1e5, DiskW: 3e5},
+			MemTot: 4 << 30, MaxCPU: cpu + 20, MaxMem: 60 + 15*math.Sin(ph/3) + 3,
 			Disks: []diskSample{{M: "/", Used: uint64(20e9) + uint64(float64(n-i)*2e6), Total: 40e9}},
 		}
 		rec.MemUsed = uint64(rec.S.Mem / 100 * float64(rec.MemTot))
 		rec.Ctrs = []ctrSample{
-			{N: "app_backend", CPU: cpu * .5, Mem: 900 << 20, MaxC: cpu, MaxM: 1100 << 20, Lim: 1 << 30},
-			{N: "example_db", CPU: cpu * .2, Mem: 1200 << 20, MaxC: cpu, MaxM: 1300 << 20},
+			{N: "web_backend", CPU: cpu * .5, Mem: 900 << 20, MaxC: cpu, MaxM: 1100 << 20, Lim: 1 << 30},
+			{N: "app_db", CPU: cpu * .2, Mem: 1200 << 20, MaxC: cpu, MaxM: 1300 << 20},
 		}
 		a.mon.coarse = append(a.mon.coarse, rec)
 	}
-	a.mon.events = []monEvent{{T: now - 3600, Kind: "stopped", Name: "app_backend", Detail: "Exited (1) 1 hour ago"}, {T: now - 3000, Kind: "started", Name: "app_backend"}}
+	a.mon.events = []monEvent{{T: now - 3600, Kind: "stopped", Name: "web_backend", Detail: "Exited (1) 1 hour ago"}, {T: now - 3000, Kind: "started", Name: "web_backend"}}
 	a.mon.st = &Storage{At: now, Images: DockerPart{Size: 8 << 30, Count: 10, Reclaimable: 2 << 30}, Volumes: DockerPart{Size: 3 << 30, Count: 4},
-		Build: DockerPart{Size: 4 << 30, Count: 20, Reclaimable: 4 << 30}, TopVols: []NameSize{{Name: "example_db_data", Size: 2 << 30, Users: []string{"example_db"}}},
-		TopImages: []NameSize{{Name: "golang:1.25-alpine", Size: 600 << 20}}, Dirs: []DirRow{{Path: "/home/user/vps-system", Size: 3 << 30}},
+		Build: DockerPart{Size: 4 << 30, Count: 20, Reclaimable: 4 << 30}, TopVols: []NameSize{{Name: "app_db_data", Size: 2 << 30, Users: []string{"app_db"}}},
+		TopImages: []NameSize{{Name: "golang:1.25-alpine", Size: 600 << 20}}, Dirs: []DirRow{{Path: "/home/user/projects", Size: 3 << 30}},
 		Largest: []bigFile{{Path: "/home/x/big.iso", Size: 1 << 30}}}
 	a.mon.stAt = time.Now()
 	return a
@@ -53,7 +53,7 @@ func TestReportRanges(t *testing.T) {
 			if r.Coverage.Points == 0 || len(r.Series) < 2 || len(r.Series) > 240 {
 				t.Fatalf("%s: points %d series %d", rng, r.Coverage.Points, len(r.Series))
 			}
-			if len(r.Ctrs) == 0 || r.Ctrs[0].Name != "example_db" {
+			if len(r.Ctrs) == 0 || r.Ctrs[0].Name != "app_db" {
 				t.Fatalf("%s: containers not ranked by memory: %+v", rng, r.Ctrs)
 			}
 			if len(r.Insights) == 0 || len(r.Disks) != 1 || r.Disks[0].DaysToFull <= 0 {

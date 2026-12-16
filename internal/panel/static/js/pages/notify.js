@@ -442,7 +442,7 @@ function penerima(el, ctx, admin) {
 
   const openForm = (rec) => {
     const isNew = !rec;
-    const name = h('input', { class: 'field', value: rec ? rec.name : '', placeholder: t('Contoh: Fauzan / Grup Ops') });
+    const name = h('input', { class: 'field', value: rec ? rec.name : '', placeholder: t('Contoh: Budi / Grup Ops') });
     const type = h('select', { class: 'field' }, h('option', { value: 'pribadi' }, t('Nomor pribadi')), h('option', { value: 'grup' }, t('Grup WhatsApp')));
     if (rec) type.value = rec.type || 'pribadi';
     const target = h('input', { class: 'field', value: rec ? rec.target : '', placeholder: '0812 3456 7890 atau ID grup @g.us' });

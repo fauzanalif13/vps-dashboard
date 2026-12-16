@@ -199,7 +199,7 @@ Menu **Notifikasi** mencatat kegiatan VPS dan mengirimkannya ke WhatsApp lewat g
 
 ```sh
 # 1. Build image wa-go dari repo wa-go Anda
-cd ~/vps-system/wa-go && docker build -t wa-go:local .
+cd ~/wa-go && docker build -t wa-go:local .
 
 # 2. Di folder dashboard: aktifkan overlay + isi variabel
 #    .env:

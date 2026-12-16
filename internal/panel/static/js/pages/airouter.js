@@ -3,12 +3,12 @@ import { openDrawer } from './docker.js';
 import aiKeys from './airouter-keys.js';
 import { t, locale, titleParts } from '../i18n.js';
 
-// ~/vps-system/ai-router (compose project ai-router): OmniRoute on
+// ~/ai-router (compose project ai-router): OmniRoute on
 // 127.0.0.1:20128; ai-router_forward publishes that port on the VPS's
 // Tailscale address.
 const PROJECT = 'ai-router';
 const PORT = 20128;
-const DIR = '~/vps-system/ai-router';
+const DIR = '~/ai-router';
 const ROUTERS = [
   { name: 'omniroute', label: 'OmniRoute', env: 'OR_INITIAL_PASSWORD', text: 'Router AI: banyak provider, cache & kompresi token. ±500 MB RAM.' },
 ];
@@ -251,7 +251,7 @@ export default function airouter(el, ctx) {
         t('Hanya bisa dibuka dari perangkat yang login ke Tailscale yang sama (tidak terbuka ke internet).') + ' ',
         t('Password awal ada di'), ' ', h('code', null, DIR + '/.env'), ' (', h('code', null, 'OR_INITIAL_PASSWORD'), '); ', t('ganti dari Settings OmniRoute setelah login.')),
       canOp && h('div', { class: 'ar-actions' },
-        btn(t('Buka folder data'), { icon: 'folder', onclick: () => ctx.go('#/files?root=home&path=' + encodeURIComponent('vps-system/ai-router')) })))));
+        btn(t('Buka folder data'), { icon: 'folder', onclick: () => ctx.go('#/files?root=home&path=' + encodeURIComponent('ai-router')) })))));
 
   const byName = (n) => (list || []).find((c) => c.name === n);
 

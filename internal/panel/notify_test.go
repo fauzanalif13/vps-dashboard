@@ -7,11 +7,11 @@ import (
 )
 
 func TestRenderTemplateNote(t *testing.T) {
-	vars := map[string]string{"server": "VPS", "judul": "Backup", "detail": "", "waktu": "16 Des 2026 10:00 WITA"}
+	vars := map[string]string{"server": "VPS", "judul": "Backup", "detail": "", "waktu": "16 Des 2026 10:00 WIB"}
 	known := []string{"server", "judul", "detail", "waktu"}
 	tpl := "*{server} · {judul}*\n{detail}\n\n\n_{waktu}_"
 	got := renderTemplate(tpl, vars, known)
-	if got != "*VPS · Backup*\n\n_16 Des 2026 10:00 WITA_" {
+	if got != "*VPS · Backup*\n\n_16 Des 2026 10:00 WIB_" {
 		t.Fatalf("render = %q", got)
 	}
 	if got := renderTemplate("Halo {unknown}", vars, known); got != "Halo {unknown}" {
@@ -39,16 +39,16 @@ func TestNormalizeChatTarget(t *testing.T) {
 }
 
 func TestQuietHours(t *testing.T) {
-	st := NotifySettings{QuietEnabled: true, QuietStart: "21:00", QuietEnd: "06:00", Timezone: "Asia/Makassar"}
-	loc, _ := time.LoadLocation("Asia/Makassar")
+	st := NotifySettings{QuietEnabled: true, QuietStart: "21:00", QuietEnd: "06:00", Timezone: "Asia/Jakarta"}
+	loc, _ := time.LoadLocation("Asia/Jakarta")
 	if !inQuietHours(time.Date(2026, 12, 16, 22, 30, 0, 0, loc), st) {
-		t.Error("22:30 WITA should be quiet")
+		t.Error("22:30 WIB should be quiet")
 	}
 	if !inQuietHours(time.Date(2026, 12, 16, 5, 59, 0, 0, loc), st) {
-		t.Error("05:59 WITA should be quiet")
+		t.Error("05:59 WIB should be quiet")
 	}
 	if inQuietHours(time.Date(2026, 12, 16, 6, 0, 0, 0, loc), st) {
-		t.Error("06:00 WITA should not be quiet")
+		t.Error("06:00 WIB should not be quiet")
 	}
 	st.QuietEnabled = false
 	if inQuietHours(time.Date(2026, 12, 16, 22, 30, 0, 0, loc), st) {

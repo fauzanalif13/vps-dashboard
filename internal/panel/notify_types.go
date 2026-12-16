@@ -142,17 +142,17 @@ var builtinCategories = []NotifyCategory{
 var builtinSamples = map[string]categorySample{
 	"container": {
 		Vars: []string{"nama", "status", "aksi", "detail", "judul"},
-		Data: map[string]string{"nama": "app_backend", "status": "Berhenti", "aksi": "berhenti", "detail": "Exited (1) 5 minutes ago", "judul": "Container app_backend Berhenti"},
+		Data: map[string]string{"nama": "aplikasi_backend", "status": "Berhenti", "aksi": "berhenti", "detail": "Exited (1) 5 minutes ago", "judul": "Container aplikasi_backend Berhenti"},
 	},
 	"backup": {
 		Vars: []string{"nama", "jenis", "status", "detail", "file", "ukuran", "sumber", "oleh", "job", "judul"},
-		Data: map[string]string{"nama": "Database APLIKASI", "jenis": "postgres", "status": "Selesai", "detail": "app__20261216-020000.sql.gz, 124 MB",
-			"file": "app__20261216-020000.sql.gz", "ukuran": "124 MB", "sumber": "example_db / exampleapp", "oleh": "jadwal", "job": "exampleapp", "judul": "Backup Database APLIKASI Selesai"},
+		Data: map[string]string{"nama": "Database Aplikasi", "jenis": "postgres", "status": "Selesai", "detail": "aplikasi__20261216-020000.sql.gz, 124 MB",
+			"file": "aplikasi__20261216-020000.sql.gz", "ukuran": "124 MB", "sumber": "db_app / aplikasi", "oleh": "jadwal", "job": "aplikasi", "judul": "Backup Database Aplikasi Selesai"},
 	},
 	"progress": {
 		Vars: []string{"nama", "jenis", "persen", "bar", "detail", "status", "sumber", "job", "judul"},
-		Data: map[string]string{"nama": "Backup Database APLIKASI", "jenis": "postgres", "persen": "50", "bar": "█████░░░░░",
-			"detail": "app_backend (database)", "status": "Sedang berjalan", "sumber": "example_db / exampleapp", "job": "exampleapp", "judul": "Progres Backup Database APLIKASI 50%"},
+		Data: map[string]string{"nama": "Backup Database Aplikasi", "jenis": "postgres", "persen": "50", "bar": "█████░░░░░",
+			"detail": "aplikasi_backend (database)", "status": "Sedang berjalan", "sumber": "db_app / aplikasi", "job": "aplikasi", "judul": "Progres Backup Database Aplikasi 50%"},
 	},
 	"resource": {
 		Vars: []string{"jenis", "judul", "target", "persen", "terpakai", "total", "sisa", "batas", "detail"},
@@ -163,14 +163,14 @@ var builtinSamples = map[string]categorySample{
 	"terminal": {
 		Vars: []string{"sesi", "jenis", "perintah", "lokasi", "durasi", "pid", "judul", "detail"},
 		Data: map[string]string{"sesi": "#12345", "jenis": "Claude Code", "perintah": "claude --model sonnet",
-			"lokasi": "/home/user/vps-system", "durasi": "12 mnt", "pid": "12345",
-			"judul": "Sesi Claude Code dimulai", "detail": "/home/user/vps-system · claude --model sonnet"},
+			"lokasi": "/home/user/proyek", "durasi": "12 mnt", "pid": "12345",
+			"judul": "Sesi Claude Code dimulai", "detail": "/home/user/proyek · claude --model sonnet"},
 	},
 	"claude": {
 		Vars: []string{"judul", "proyek", "pesan", "ringkasan", "sesi", "lokasi", "cuplikan"},
 		Data: map[string]string{"judul": "Ringkasan Claude Code", "proyek": "vps-dashboard", "pesan": "",
 			"ringkasan": "Semua tes lulus dan dashboard sudah diperbarui.", "sesi": "abc123",
-			"lokasi": "/home/user/vps-system/vps-dashboard", "cuplikan": "Semua tes lulus dan dashboard sudah diperbarui."},
+			"lokasi": "/home/user/proyek/aplikasi", "cuplikan": "Semua tes lulus dan dashboard sudah diperbarui."},
 	},
 }
 
@@ -195,7 +195,7 @@ func defaultNotifyConfig(botAllow []string) NotifyConfig {
 		allow = []string{}
 	}
 	return NotifyConfig{
-		Settings:    NotifySettings{Enabled: true, QuietEnabled: false, QuietStart: "21:00", QuietEnd: "06:00", Timezone: "Asia/Makassar", DiskPercent: 85, MemPercent: 90, AlertRepeatHours: 6},
+		Settings:    NotifySettings{Enabled: true, QuietEnabled: false, QuietStart: "21:00", QuietEnd: "06:00", Timezone: "Asia/Jakarta", DiskPercent: 85, MemPercent: 90, AlertRepeatHours: 6},
 		Categories:  cats,
 		Recipients:  []NotifyRecipient{},
 		Bot:         BotConfig{Enabled: true, Allow: allow, Templates: defaultBotTemplates},
@@ -215,8 +215,7 @@ func categorySampleOf(key string) categorySample {
 var reNoteVar = regexp.MustCompile(`\{([a-zA-Z0-9_]+)\}`)
 var reManyNewlines = regexp.MustCompile(`\n{3,}`)
 
-// renderTemplate fills a WhatsApp template. Same rules as APLIKASI's template
-// renderer: a line whose every placeholder is a known, empty variable is
+// renderTemplate fills a WhatsApp template. A line whose every placeholder is a known, empty variable is
 // removed; unknown placeholders stay visible; blank lines are collapsed.
 func renderTemplate(tpl string, vars map[string]string, known []string) string {
 	tpl = strings.ReplaceAll(tpl, "\r\n", "\n")

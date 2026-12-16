@@ -32,7 +32,7 @@ const buildSections = () => [
   {
     key: 'notif', title: t('Notifikasi & WhatsApp'), icon: 'bell',
     body: [
-      p(t('Menu '), h('b', null, t('Notifikasi')), t(' (di bawah Ringkasan) mencatat kegiatan yang berjalan di VPS dan mengirimkannya ke WhatsApp lewat gateway '), code('wa-go'), t('. Di sidebar, arahkan kursor ke '), h('b', null, t('Notifikasi')), t(' untuk membuka anak menu '), h('b', null, t('Notifikasi')), t(' dan '), h('b', null, t('Asisten WA')), t('. Tab-tabnya:')),
+      p(t('Menu '), h('b', null, t('Notifikasi')), t(' (di bawah Ringkasan) mencatat kegiatan yang berjalan di VPS dan mengirimkannya ke WhatsApp lewat gateway '), code('wa-go'), t('. Tab-tabnya:')),
       ul(
         li(h('b', null, t('Ringkasan')), t(': status WhatsApp, jumlah kategori/penerima, pengiriman hari ini, sesi terminal & Claude Code yang berjalan, progres backup, serta catatan kegiatan terbaru.')),
         li(h('b', null, t('Kegiatan')), t(': log lengkap semua kejadian (container, backup, progres, peringatan disk/memori, terminal, Claude Code) dengan filter kategori/status dan detail pengiriman.')),
@@ -150,7 +150,7 @@ const buildSections = () => [
         [t('Bot tidak membalas'), t('Nomor Anda harus ada di Notifikasi → Bot → Nomor yang diizinkan; pastikan sesi WA tersambung dan webhook aktif.')],
         [t('Hostwatch tidak aktif'), t('systemctl --user status vpsdash-hostwatch; jalankan deploy/notify/install.sh (tidak memutus terminal).')],
       ]),
-      pre('docker ps\ndocker logs --tail 100 vpsdash_panel\ndocker logs --tail 100 vpsdash_sync\nsystemctl --user status vpsdash-term\ncd ~/vps-system/ai-router && docker compose up -d'),
+      pre('docker ps\ndocker logs --tail 100 vpsdash_panel\ndocker logs --tail 100 vpsdash_sync\nsystemctl --user status vpsdash-term\ncd ~/ai-router && docker compose up -d'),
     ],
   },
 ];

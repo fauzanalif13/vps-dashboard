@@ -191,26 +191,12 @@ function buildShell() {
   const u = state.user;
   const pageEl = h('div', { class: 'page', id: 'page' });
   const navEls = {};
-  const subNavEls = {};
-  const navLink = (id, name, ic) => (navEls[id] = h('a', { class: 'nav', href: '#/' + id, title: t(name) }, icon(ic, 19), h('span', null, t(name))));
-  const notifyGroup = (name, ic) => {
-    const parent = h('a', { class: 'nav nav-parent', href: '#/notify', title: t(name), 'aria-haspopup': 'true' },
-      icon(ic, 19), h('span', null, t(name)), h('span', { class: 'navchev' }, icon('down', 14)));
-    navEls.notify = parent;
-    const subs = [
-      ['ringkasan', 'Notifikasi', '#/notify/ringkasan', true],
-      ['asisten', 'Asisten WA', '#/notify/bot', can(u, 'admin')],
-    ];
-    const sub = h('div', { class: 'subnav' }, subs.filter((x) => x[3]).map(([k, label, href]) =>
-      (subNavEls[k] = h('a', { class: 'nav subnav-item', href, title: t(label) }, h('span', { class: 'subdot' }), h('span', null, t(label))))));
-    return h('div', { class: 'navgroup' }, parent, sub);
-  };
   const side = h('nav', { class: 'side', 'aria-label': t('Menu utama') },
     h('a', { class: 'brand', href: '#/overview' }, h('img', { src: '/assets/logo.svg', alt: '' }), h('div', null, h('b', null, 'VPS Dashboard'), h('small', { id: 'srvname' }, t('Panel server')))),
     NAV.map(([label, items]) => {
       const vis = items.filter((it) => can(u, it[3]));
       if (!vis.length) return null;
-      return [h('div', { class: 'navlabel' }, t(label)), vis.map(([id, name, ic]) => (id === 'notify' ? notifyGroup(name, ic) : navLink(id, name, ic)))];
+      return [h('div', { class: 'navlabel' }, t(label)), vis.map(([id, name, ic]) => (navEls[id] = h('a', { class: 'nav', href: '#/' + id, title: t(name) }, icon(ic, 19), h('span', null, t(name)))))];
     }));
   const menuWrap = h('div', { class: 'rel' });
   let menuOpen = false;
@@ -260,7 +246,7 @@ function buildShell() {
   app.append(side, scrim, main, tabbar);
   side.addEventListener('click', (e) => { if (e.target.closest('a')) { app.classList.remove('open'); scrim.hidden = true; } });
   clear(root, app);
-  return { pageEl, navEls, tabEls, subNavEls };
+  return { pageEl, navEls, tabEls };
 }
 
 async function logout() {
@@ -279,8 +265,6 @@ function route() {
   if (!found || !can(state.user, found[3])) { if (r.page !== 'overview') return go('#/overview'); found = NAV[0][1][0]; }
   for (const [id, el] of Object.entries(shell.navEls)) el.classList.toggle('on', id === found[0]);
   for (const [id, el] of Object.entries(shell.tabEls)) el.classList.toggle('on', id === found[0]);
-  const subKey = found[0] === 'notify' ? (r.rest[0] === 'bot' ? 'asisten' : 'ringkasan') : null;
-  for (const [k, el] of Object.entries(shell.subNavEls || {})) el.classList.toggle('on', k === subKey);
   document.getElementById('root').dataset.page = found[0];
   if (state.cleanup) { try { state.cleanup(); } catch { /* ignore */ } state.cleanup = null; }
   closeOverlays();
