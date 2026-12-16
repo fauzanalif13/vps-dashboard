@@ -337,7 +337,7 @@ func (n *notifyService) pollAgent(ctx context.Context) {
 }
 
 func (n *notifyService) pollHost(ctx context.Context) {
-	curH, _ := n.store.cursors()
+	_, curH := n.store.cursors()
 	c, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(c, http.MethodGet, "http://hostwatch/snapshot?after="+strconv.FormatInt(curH, 10), nil)

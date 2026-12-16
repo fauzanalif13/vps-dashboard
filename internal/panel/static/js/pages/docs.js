@@ -19,6 +19,7 @@ const buildSections = () => [
     key: 'mulai', title: t('Mulai & peran'), icon: 'user',
     body: [
       p(t('Buka '), code('http://nama-vps:24817'), t(' dari perangkat yang terhubung ke Tailscale. Tidak ada port yang terbuka ke internet.')),
+      p(t('Baru pertama kali? Di halaman '), h('b', null, t('Ringkasan')), t(' ada tombol '), h('b', null, t('Tur cepat')), t(' yang menjelaskan fitur utama dalam beberapa langkah singkat.')),
       p(t('Admin pertama dibuat dengan token setup yang tercetak di '), code('docker logs vpsdash_panel'), t(' (atau file '), code('setup-token'), t(' di volume panel). Setelah itu tambah pengguna di '), h('b', null, t('Pengaturan → Pengguna')), '.'),
       table([t('Peran'), t('Bisa')], [
         [t('Viewer'), t('Melihat Ringkasan, Notifikasi (ringkasan & kegiatan), Docker, AI Router, Dokumentasi.')],
@@ -31,7 +32,7 @@ const buildSections = () => [
   {
     key: 'notif', title: t('Notifikasi & WhatsApp'), icon: 'bell',
     body: [
-      p(t('Menu '), h('b', null, t('Notifikasi')), t(' (di bawah Ringkasan) mencatat kegiatan yang berjalan di VPS dan mengirimkannya ke WhatsApp lewat gateway '), code('wa-go'), t('. Tab-tabnya:')),
+      p(t('Menu '), h('b', null, t('Notifikasi')), t(' (di bawah Ringkasan) mencatat kegiatan yang berjalan di VPS dan mengirimkannya ke WhatsApp lewat gateway '), code('wa-go'), t('. Di sidebar, arahkan kursor ke '), h('b', null, t('Notifikasi')), t(' untuk membuka anak menu '), h('b', null, t('Notifikasi')), t(' dan '), h('b', null, t('Asisten WA')), t('. Tab-tabnya:')),
       ul(
         li(h('b', null, t('Ringkasan')), t(': status WhatsApp, jumlah kategori/penerima, pengiriman hari ini, sesi terminal & Claude Code yang berjalan, progres backup, serta catatan kegiatan terbaru.')),
         li(h('b', null, t('Kegiatan')), t(': log lengkap semua kejadian (container, backup, progres, peringatan disk/memori, terminal, Claude Code) dengan filter kategori/status dan detail pengiriman.')),
