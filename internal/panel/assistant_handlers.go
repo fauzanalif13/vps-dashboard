@@ -16,15 +16,15 @@ import (
 
 func (s *Server) assistantPublicSettings(set AssistantSettings) map[string]any {
 	return map[string]any{
-		"model":                    set.Model,
-		"systemPrompt":             set.SystemPrompt,
-		"publicUrl":                set.PublicURL,
-		"googleClientId":           set.GoogleClientID,
-		"hasGoogleClientSecret":    set.GoogleClientSecret != "",
-		"hasMapsApiKey":            set.MapsAPIKey != "",
-		"maxSteps":                 set.MaxSteps,
-		"temperature":              set.Temperature,
-		"historyTurns":             set.HistoryTurns,
+		"model":                 set.Model,
+		"systemPrompt":          set.SystemPrompt,
+		"publicUrl":             set.PublicURL,
+		"googleClientId":        set.GoogleClientID,
+		"hasGoogleClientSecret": set.GoogleClientSecret != "",
+		"hasMapsApiKey":         set.MapsAPIKey != "",
+		"maxSteps":              set.MaxSteps,
+		"temperature":           set.Temperature,
+		"historyTurns":          set.HistoryTurns,
 	}
 }
 
@@ -128,7 +128,7 @@ func (s *Server) handleAssistantSettings(w http.ResponseWriter, r *http.Request)
 	if strings.TrimSpace(q.MapsAPIKey) != "" {
 		next.MapsAPIKey = strings.TrimSpace(q.MapsAPIKey)
 	}
-	if q.ClearMapsApiKey {
+	if q.ClearMapsAPIKey {
 		next.MapsAPIKey = ""
 	}
 	saved, err := s.assistant.store.saveSettings(next)

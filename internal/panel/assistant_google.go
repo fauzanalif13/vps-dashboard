@@ -773,15 +773,15 @@ func assistantMapsSearch(ctx context.Context, s *Server, args map[string]any) (a
 			continue
 		}
 		trimmed = append(trimmed, map[string]any{
-			"name":                rm["name"],
-			"formatted_address":   rm["formatted_address"],
-			"rating":              rm["rating"],
-			"user_ratings_total":  rm["user_ratings_total"],
-			"place_id":            rm["place_id"],
-			"geometry":            rm["geometry"],
-			"types":               rm["types"],
-			"opening_hours":       rm["opening_hours"],
-			"price_level":         rm["price_level"],
+			"name":               rm["name"],
+			"formatted_address":  rm["formatted_address"],
+			"rating":             rm["rating"],
+			"user_ratings_total": rm["user_ratings_total"],
+			"place_id":           rm["place_id"],
+			"geometry":           rm["geometry"],
+			"types":              rm["types"],
+			"opening_hours":      rm["opening_hours"],
+			"price_level":        rm["price_level"],
 		})
 	}
 	status, _ := out["status"].(string)
@@ -835,11 +835,11 @@ func assistantMapsDirections(ctx context.Context, s *Server, args map[string]any
 					continue
 				}
 				tsteps = append(tsteps, map[string]any{
-					"instruction":      sm["html_instructions"],
-					"distance":         sm["distance"],
-					"duration":         sm["duration"],
-					"travel_mode":      sm["travel_mode"],
-					"maneuver":         sm["maneuver"],
+					"instruction": sm["html_instructions"],
+					"distance":    sm["distance"],
+					"duration":    sm["duration"],
+					"travel_mode": sm["travel_mode"],
+					"maneuver":    sm["maneuver"],
 				})
 			}
 			tlegs = append(tlegs, map[string]any{
@@ -851,7 +851,7 @@ func assistantMapsDirections(ctx context.Context, s *Server, args map[string]any
 			})
 		}
 		trimmed = append(trimmed, map[string]any{
-			"summary": rm["summary"],
+			"summary":  rm["summary"],
 			"distance": rm["distance"],
 			"duration": rm["duration"],
 			"legs":     tlegs,
