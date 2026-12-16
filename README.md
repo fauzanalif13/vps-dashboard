@@ -226,6 +226,10 @@ Lalu buka **Notifikasi → WhatsApp**, pindai QR atau minta kode pairing untuk m
 - **Forward** (`tailscale`): memakai login Tailscale yang sudah ada di host dan hanya mendengar di antarmuka `tailscale0`.
 - **HTTPS** (`tailscale-https`): container Tailscale userspace untuk `https://vpsdash.<tailnet>.ts.net`. Nyalakan **MagicDNS** dan **HTTPS Certificates** di admin Tailscale.
 
+### PWA & akses dari HP
+
+UI sudah responsif untuk layar HP (bottom tabbar, bottom-sheet, pilihan ID/EN). Untuk memasang sebagai aplikasi (PWA), buka lewat **HTTPS** yang valid — misalnya `https://vpsdash.<tailnet>.ts.net` dari container HTTPS Tailscale atau hasil `tailscale serve` — lalu pilih **Add to Home Screen / Install app**. Lewat HTTP biasa, browser hanya menawarkan shortcut.
+
 ### AI Router
 
 Halaman AI Router dirancang untuk instalasi `~/ai-router` (compose project `ai-router`) dengan OmniRoute di `127.0.0.1:20128`. Panel perlu bergabung ke network `ai-router_default`:
