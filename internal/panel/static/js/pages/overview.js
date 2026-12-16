@@ -259,13 +259,155 @@ function specItem(label, value, title) {
   return h('div', { class: 'spec' }, h('dt', null, label), h('dd', { title: title || null }, value));
 }
 
+// ---------- Tur cepat ----------
+
+function tourSteps() {
+  return [
+    {
+      icon: 'grid', title: t('Ringkasan'), page: '#/overview',
+      body: [
+        t('Halaman ini menampilkan detak VPS Anda: CPU, memori, disk, jaringan, load, spesifikasi host, grafik 24 jam, container bermasalah, dan backup terakhir.'),
+        t('Di HP, dashboard bisa dipasang seperti aplikasi (PWA) lewat menu pengguna → Pasang aplikasi.'),
+      ],
+      tips: [
+        t('Warna tile: hijau limau = CPU, gelap = memori, ungu = disk, biru = jaringan.'),
+        t('Klik grafik 24 jam untuk melihat rincian metrik per menit.'),
+      ],
+    },
+    {
+      icon: 'bell', title: t('Notifikasi & Bot WhatsApp'), page: '#/notify',
+      body: [
+        t('Menu Notifikasi mencatat kegiatan yang berjalan di VPS: perubahan container, backup, progres pekerjaan, peringatan disk/memori, sesi terminal, dan ringkasan Claude Code.'),
+        t('Kejadian dikirim ke WhatsApp lewat gateway wa-go. Anda bisa mengatur kategori, template pesan, penerima, jam tenang, serta batas peringatan.'),
+        t('Tersedia juga bot asisten WA: chat nomor bot yang tertaut untuk menanyakan status, monitoring, docker, backup, terminal, dan ringkasan Claude Code.'),
+      ],
+      tips: [
+        t('Pindai QR atau minta kode pairing di Notifikasi → WhatsApp untuk menautkan nomor bot.'),
+        t('Isi nomor yang diizinkan di tab Bot agar hanya Anda yang dilayani.'),
+      ],
+    },
+    {
+      icon: 'monitor', title: t('Source Monitoring'), page: '#/monitor',
+      body: [
+        t('Laporan pemakaian sumber daya untuk 24 jam, 7 hari, atau 30 hari: tren CPU, memori, disk, jaringan, kontainer teratas, dan rekomendasi.'),
+        t('Bisa diunduh sebagai PDF untuk arsip atau laporan.'),
+      ],
+      tips: [t('Gunakan untuk melihat kontainer mana yang paling boros memori/CPU.')],
+    },
+    {
+      icon: 'box', title: t('Docker'), page: '#/docker',
+      body: [
+        t('Kelola container per proyek compose: start, stop, restart, jeda, lihat log, inspect, serta image, volume, dan network.'),
+      ],
+      tips: [t('Container bertanda "dilindungi" hanya bisa dihentikan admin dengan konfirmasi.')],
+    },
+    {
+      icon: 'folder', title: t('File & Pembersihan'), page: '#/files',
+      body: [
+        t('File: buka folder Home, Docker volumes, dan sertifikat. Upload drag & drop, edit, kompres/ekstrak, cari, ganti izin.'),
+        t('Pembersihan: analisis ruang disk (cache, log, image/container Docker) lalu hapus dengan konfirmasi.'),
+      ],
+      tips: [t('Folder Docker volumes dan Sertifikat hanya-baca untuk keamanan.')],
+    },
+    {
+      icon: 'db', title: t('Database, Backup & Pulihkan'), page: '#/backups',
+      body: [
+        t('Database: jelajahi Postgres di Docker dan jalankan query SQL (baca-saja secara bawaan).'),
+        t('Backup: jadwal harian/mingguan atau manual dengan progres; bisa dijeda dan diunduh otomatis.'),
+        t('Pulihkan (admin): kembalikan database, folder, atau arsip lengkap hanya dari backup bertanda tangan HMAC kunci VPS ini.'),
+      ],
+      tips: [t('Uji pemulihan di database/folder percobaan sebelum acara penting.')],
+    },
+    {
+      icon: 'terminal', title: t('Terminal & Claude Code'), page: '#/terminal',
+      body: [
+        t('Shell asli di VPS sebagai user login Anda. Sesi tetap berjalan walau halaman ditutup; buka lagi untuk melanjutkan.'),
+        t('Buka tab Claude Code, pilih Provider dan Model di toolbar (lewat AI Router), lalu bekerja seperti di SSH.'),
+      ],
+      tips: [
+        t('Perubahan di Terminal bisa dipantau dari Notifikasi (progress sesi & ringkasan Claude Code via WA).'),
+        t('Tombol Esc, Ctrl, panah tersedia untuk pengguna HP.'),
+      ],
+    },
+    {
+      icon: 'network', title: t('AI Router'), page: '#/airouter',
+      body: [
+        t('Kelola OmniRoute: pilih provider/model global Claude Code, lihat pemakaian AI 24 jam/7/30 hari, dan atur API key native.'),
+      ],
+      tips: [t('Hanya provider yang sudah punya API key yang ditampilkan di pemilih model.')],
+    },
+    {
+      icon: 'shield', title: t('Aktivitas, Dokumentasi & Pengaturan'), page: '#/docs',
+      body: [
+        t('Aktivitas mencatat semua perubahan berantai hash SHA-256 agar dapat diaudit.'),
+        t('Dokumentasi berisi panduan singkat tiap fitur. Pengaturan mengelola akun, 2FA, pengguna & peran, folder, backup, dan container dilindungi.'),
+      ],
+      tips: [t('Peran: Viewer melihat, Operator mengelola, Admin mengubah pengaturan sensitif.')],
+    },
+  ];
+}
+
+function openTour(ctx, startAt = 0) {
+  const steps = tourSteps();
+  let idx = Math.max(0, Math.min(steps.length - 1, startAt));
+  const body = h('div', { class: 'stack', style: { gap: '14px' } });
+  const finish = () => { try { localStorage.setItem('vd.tour.seen', '1'); } catch { /* ignore */ } };
+  const m = modal({ title: t('Tur cepat VPS Dashboard'), size: 'mid', body, onClose: finish });
+  const draw = () => {
+    const s = steps[idx];
+    clear(body,
+      h('div', { class: 'row', style: { gap: '14px', alignItems: 'flex-start' } },
+        h('div', { class: 'ficon dir', style: { width: '44px', height: '44px', borderRadius: '14px' } }, icon(s.icon, 22)),
+        h('div', { class: 'grow' },
+          h('div', { class: 'eyebrow muted' }, t('Langkah {n} dari {total}', { n: idx + 1, total: steps.length })),
+          h('h2', { class: 'h2', style: { marginTop: '4px' } }, s.title))),
+      ...s.body.map((p) => h('p', { style: { margin: 0, lineHeight: 1.65 } }, p)),
+      s.tips && s.tips.length > 0 && h('div', { class: 'card', style: { padding: '14px 18px', background: 'var(--card2)', borderRadius: '18px' } },
+        h('div', { class: 'eyebrow muted', style: { marginBottom: '6px' } }, t('Tips')),
+        h('ul', { style: { margin: 0, paddingLeft: '20px', lineHeight: 1.7 } }, s.tips.map((x) => h('li', null, x)))),
+      h('div', { class: 'row wrap', style: { gap: '8px', marginTop: '4px' } },
+        h('div', { class: 'row', style: { gap: '5px', flex: '1' } }, steps.map((_, i) => h('span', {
+          style: { width: i === idx ? '18px' : '7px', height: '7px', borderRadius: '99px', background: i === idx ? 'var(--accent)' : 'var(--line)', transition: 'width .15s' },
+        }))),
+        s.page && h('button', { class: 'btn sm', type: 'button', onclick: () => { finish(); m.close(); ctx.go(s.page); } }, t('Buka halaman'), icon('arrow', 15)),
+        idx > 0 && btn(t('Sebelumnya'), { sm: true, onclick: () => { idx--; draw(); } }),
+        idx < steps.length - 1
+          ? btn(t('Berikutnya'), { kind: 'primary', sm: true, icon: 'arrow', onclick: () => { idx++; draw(); } })
+          : btn(t('Selesai'), { kind: 'primary', sm: true, icon: 'check', onclick: () => { finish(); m.close(); toastTourDone(); } })),
+    );
+  };
+  draw();
+}
+
+function toastTourDone() {
+  // Closing the tour already records that it was seen.
+}
+
 export default function overview(el, ctx) {
   const head = h('div', { class: 'head' });
   const tiles = h('div', { class: 'grid g4' });
   const row2 = h('div', { class: 'grid g3', style: { marginTop: '20px' } });
   const row3 = h('div', { class: 'grid g3', style: { marginTop: '20px' } });
   const disksCard = h('div', { class: 'card', style: { marginTop: '20px' } });
-  el.append(head, tiles, row2, row3, disksCard);
+  let tourBanner = null;
+  try {
+    if (localStorage.getItem('vd.tour.seen') !== '1') {
+      const dismiss = () => {
+        try { localStorage.setItem('vd.tour.seen', '1'); } catch { /* ignore */ }
+        tourBanner?.remove();
+        tourBanner = null;
+      };
+      tourBanner = h('div', { class: 'card row wrap', style: { marginBottom: '20px', gap: '12px' } },
+        h('span', { class: 'ficon dir', style: { width: '42px', height: '42px', borderRadius: '14px' } }, icon('tour', 22)),
+        h('div', { class: 'grow', style: { minWidth: '200px' } },
+          h('b', null, t('Baru di dashboard ini?')),
+          h('div', { class: 'muted', style: { fontSize: '13px' } }, t('Ikuti tur singkat untuk mengenal fitur utama VPS Dashboard.'))),
+        h('div', { class: 'row wrap', style: { gap: '8px' } },
+          btn(t('Mulai tur cepat'), { kind: 'primary', sm: true, icon: 'play', onclick: () => openTour(ctx) }),
+          btn(t('Nanti saja'), { sm: true, onclick: dismiss })));
+    }
+  } catch { /* storage blocked */ }
+  el.append(head, ...(tourBanner ? [tourBanner] : []), tiles, row2, row3, disksCard);
   let hist = [];
 
   const render = (o) => {
@@ -291,7 +433,8 @@ export default function overview(el, ctx) {
         h('span', { class: 'chip mono' }, host.hostname || o.serverName),
         h('span', { class: 'chip' }, t('Aktif {uptime}', { uptime: duration(host.uptime || 0) })),
         h('span', { class: 'chip' }, h('span', { class: 'dot ok' }), host.os || 'Linux'),
-        host.arch && h('span', { class: 'chip mono' }, host.arch)));
+        host.arch && h('span', { class: 'chip mono' }, host.arch),
+        h('button', { class: 'chip', type: 'button', onclick: () => openTour(ctx) }, icon('tour', 15), t('Tur cepat'))));
 
     const [mv, mu] = bytesParts(mem.used || 0);
     clear(tiles,

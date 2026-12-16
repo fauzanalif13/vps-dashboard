@@ -103,6 +103,7 @@ type Agent struct {
 	self    map[string]bool
 	owners  *owners
 	provMu  sync.Mutex
+	notes   *noteLog
 }
 
 func (a *Agent) host(p string) string { return a.opt.HostPrefix + p }
@@ -135,6 +136,11 @@ func Run(opt Options) error {
 		return err
 	}
 	a := &Agent{opt: opt, log: opt.Log, cfg: cfg, audit: au, actions: map[string]*Action{}, self: map[string]bool{}}
+	nl, err := openNoteLog(opt.DataDir)
+	if err != nil {
+		return err
+	}
+	a.notes = nl
 	for _, s := range strings.Split(opt.Self, ",") {
 		if s = strings.TrimSpace(s); s != "" {
 			a.self[s] = true
@@ -155,6 +161,7 @@ func Run(opt Options) error {
 	a.registerClean()
 	a.registerRouter()
 	a.registerProviders()
+	a.registerNotify()
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()

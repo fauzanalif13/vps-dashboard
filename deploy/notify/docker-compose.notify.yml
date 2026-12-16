@@ -1,0 +1,50 @@
+# Optional override: WhatsApp notification gateway (wa-go) + panel wiring.
+#
+# The wa-go image is built from its own repository (github.com/fauzanalif13/wa-go)
+# and tagged wa-go:local on this host:
+#
+#   cd ~/vps-system/wa-go && docker build -t wa-go:local .
+#
+# Enable by adding this file to COMPOSE_FILE in .env:
+#   COMPOSE_FILE=docker-compose.yml:deploy/router/docker-compose.router.yml:deploy/notify/docker-compose.notify.yml
+# and set VD_WA_KEY / VD_WA_WEBHOOK_SECRET in .env. The WhatsApp session lives
+# in the named volume wa-data (never remove it with `down -v`).
+services:
+  panel:
+    environment:
+      # The wa-go webhook calls http://panel:8080/api/wa/inbound inside the
+      # compose network, so the service name "panel" must pass the Host check.
+      VD_HOSTS: panel,${VD_HOSTS:-vpsdash,vpsdash.*.ts.net}
+      VD_WA_URL: ${VD_WA_URL:-http://wa-go:3000}
+      VD_WA_KEY: ${VD_WA_KEY:-}
+      VD_WA_SESSION: ${VD_WA_SESSION:-default}
+      VD_WA_HOOK_URL: ${VD_WA_HOOK_URL:-http://panel:8080/api/wa/inbound}
+      VD_WA_WEBHOOK_SECRET: ${VD_WA_WEBHOOK_SECRET:-}
+      VD_HOSTWATCH_SOCKET: ${VD_HOSTWATCH_SOCKET:-/run/vpsdash-term/notify.sock}
+      VD_BOT_ALLOW: ${VD_BOT_ALLOW:-}
+  wa-go:
+    image: ${VD_WA_IMAGE:-wa-go:local}
+    container_name: wa-go
+    restart: unless-stopped
+    environment:
+      WA_API_KEY: ${VD_WA_KEY:?VD_WA_KEY wajib diisi di .env}
+      WA_DEVICE_NAME: VPS Dashboard
+      WA_DATA: /data
+      WA_LOG_LEVEL: WARN
+      TZ: ${VD_TZ:-UTC}
+    volumes:
+      - wa-data:/data
+    mem_limit: 192m
+    pids_limit: 128
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "/wa-go", "health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }
+
+volumes:
+  wa-data:

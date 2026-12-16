@@ -491,3 +491,8 @@ body { overflow-wrap: break-word; }
 .ins.ok { border-left-color: var(--ok); } .ins.info { border-left-color: var(--sky); }
 .subhead { margin: 18px 4px 8px; font-size: 14px; font-weight: 700; }
 td.bad { color: var(--bad); font-weight: 700; }
+
+/* ---------- Notifikasi ---------- */
+.notify-split { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 900px) { .notify-split { grid-template-columns: minmax(0, 1fr); } }
+.note-preview { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--card2); border: 1.5px solid var(--line); border-radius: var(--r-mid); padding: 14px 18px; font: 400 13.5px/1.55 var(--sans); min-height: 46px; }

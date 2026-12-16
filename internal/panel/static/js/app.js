@@ -13,6 +13,7 @@ import terminal from './pages/terminal.js';
 import airouter from './pages/airouter.js';
 import clean from './pages/clean.js';
 import docs from './pages/docs.js';
+import notifyPage from './pages/notify.js';
 
 const root = document.getElementById('root');
 const state = { user: null, cleanup: null, collapsed: localStorage.getItem('vd.collapsed') === '1' };
@@ -20,6 +21,7 @@ const state = { user: null, cleanup: null, collapsed: localStorage.getItem('vd.c
 const NAV = [
   ['Platform', [
     ['overview', 'Ringkasan', 'grid', 'viewer', overview],
+    ['notify', 'Notifikasi', 'bell', 'viewer', notifyPage],
     ['monitor', 'Source Monitoring', 'monitor', 'viewer', monitor],
     ['docker', 'Docker', 'box', 'viewer', docker],
     ['files', 'Berkas', 'folder', 'operator', files],

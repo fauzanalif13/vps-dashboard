@@ -128,7 +128,8 @@ vpsdash setup --dry-run                   # tulis file, jangan jalankan Docker
 
 | Menu | Isi |
 |---|---|
-| Ringkasan | CPU, memori, disk, jaringan, proses, I/O, spesifikasi host, grafik 24 jam, container bermasalah, backup terakhir |
+| Ringkasan | CPU, memori, disk, jaringan, proses, I/O, spesifikasi host, grafik 24 jam, container bermasalah, backup terakhir, tur cepat untuk pengguna baru |
+| Notifikasi | Catatan kegiatan VPS (container, backup, progres, sumber daya, terminal, Claude Code), notifikasi WhatsApp via wa-go, kategori & template pesan, penerima, jam tenang, bot asisten WA, serta forward pesan WA langsung ke terminal/Claude Code dengan awalan `!` |
 | Docker | Container per proyek compose; start/stop/restart/jeda; log; detail; image, volume, network |
 | File | Folder yang diizinkan; buka/edit, upload drag & drop, unduh (folder jadi zip), buat, ganti nama, pindah, salin, hapus, chmod, kompres/ekstrak, cari |
 | Database | Postgres ditemukan otomatis; daftar database/tabel; telusuri baris; query SQL (baca-saja bawaan); dump `.sql.gz` |
@@ -141,7 +142,7 @@ vpsdash setup --dry-run                   # tulis file, jangan jalankan Docker
 | Dokumentasi | Panduan singkat di dalam aplikasi |
 | Pengaturan | Nama server, sesi & kunci login, folder & batas file, container dilindungi, DB, backup, pengguna & peran, 2FA |
 
-**Peran:** Viewer (Ringkasan, Docker, AI Router, Dokumentasi) · Operator (+ File, Cleaning, Database, Backup) · Admin (+ Terminal, Pulihkan, Aktivitas, pengguna, pengaturan).
+**Peran:** Viewer (Ringkasan, Notifikasi ringkasan & kegiatan, Docker, AI Router, Dokumentasi) · Operator (+ File, Cleaning, Database, Backup) · Admin (+ Terminal, Pulihkan, Aktivitas, pengguna, pengaturan, konfigurasi Notifikasi & Bot WA).
 
 ## Konfigurasi `.env`
 
@@ -158,6 +159,12 @@ vpsdash setup --dry-run                   # tulis file, jangan jalankan Docker
 | `COMPOSE_PROFILES` | kosong | `tailscale`, `tailscale-https`, `sync` |
 | `COMPOSE_FILE` | — | Diisi `vpsdash router on` untuk network AI Router |
 | `VD_TERM_DIR` | `~/.local/state/vpsdash-term` | Socket layanan Terminal |
+| `VD_WA_URL` | `http://wa-go:3000` | URL gateway wa-go (mode Notifikasi) |
+| `VD_WA_KEY` | kosong | API key wa-go (`X-Api-Key`) |
+| `VD_WA_SESSION` | `default` | Nama sesi WhatsApp di wa-go |
+| `VD_WA_WEBHOOK_SECRET` | `VD_WA_KEY` | Rahasia HMAC webhook pesan masuk ke panel |
+| `VD_BOT_ALLOW` | kosong | Nomor WA awal yang diizinkan memakai bot (pisahkan koma) |
+| `VD_HOSTWATCH_SOCKET` | `/run/vpsdash-term/notify.sock` | Socket hostwatch di dalam panel |
 | `VD_UID` / `VD_GID` | user saat setup | Dipakai container sync |
 | `DOCKER_GID` | GID docker.sock | Akses Docker untuk container sync |
 
@@ -185,6 +192,29 @@ vpsdash term logs
 ```
 
 Agar tetap jalan setelah reboot tanpa login SSH, aktifkan linger (mungkin butuh sudo sekali): `sudo loginctl enable-linger $USER`. Auto-sync/update tidak memperbarui layanan Terminal; jalankan `vpsdash term install` setelah kode `internal/term` berubah (`vpsdash update` melakukannya otomatis bila unit sudah ada).
+
+### Notifikasi WhatsApp (wa-go)
+
+Menu **Notifikasi** mencatat kegiatan VPS dan mengirimkannya ke WhatsApp lewat gateway `wa-go` (repo terpisah, API bergaya WAHA). Fitur: kategori & template pesan yang bisa diatur, penerima nomor/grup, jam tenang, peringatan disk/memori, progres backup, sesi terminal, ringkasan Claude Code (hook Stop/Notification), bot asisten WA (status, monitoring, docker, backup, terminal), serta forward pesan WA ke terminal/Claude Code dengan awalan `!` (atau `!#2 teks` untuk sesi nomor 2, `!baru claude` / `!baru shell`).
+
+```sh
+# 1. Build image wa-go dari repo wa-go Anda
+cd ~/vps-system/wa-go && docker build -t wa-go:local .
+
+# 2. Di folder dashboard: aktifkan overlay + isi variabel
+#    .env:
+#    COMPOSE_FILE=docker-compose.yml:deploy/router/docker-compose.router.yml:deploy/notify/docker-compose.notify.yml
+#    VD_WA_KEY=<openssl rand -hex 24>
+#    VD_WA_WEBHOOK_SECRET=<openssl rand -hex 24>
+#    VD_BOT_ALLOW=62812xxxx
+#    (VD_HOSTS otomatis ditambah "panel" oleh overlay)
+docker compose up -d
+
+# 3. Pasang hostwatch + hook Claude Code (tidak memutus sesi terminal)
+./deploy/notify/install.sh
+```
+
+Lalu buka **Notifikasi → WhatsApp**, pindai QR atau minta kode pairing untuk menautkan nomor bot. Sesi WhatsApp disimpan di volume `vpsdash_wa-data` — jangan hapus volume itu. Bot hanya melayani nomor di tab **Bot → Nomor yang diizinkan**. Tanpa hostwatch, halaman tetap jalan tetapi progres terminal/Claude Code tidak tampil dan forward `!` ke terminal tidak tersedia.
 
 ### Tailscale
 

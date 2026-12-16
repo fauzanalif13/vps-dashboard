@@ -66,6 +66,8 @@ type Server struct {
 	modelsAt  time.Time
 	modelsKey string
 	modelsVal []byte
+
+	notify *notifyService
 }
 
 const cookieName = "vd_session"
@@ -95,6 +97,11 @@ func Run(opt Options) error {
 	}
 	trusted = newProxySet(opt.TrustedProxy)
 	s.term = s.termProxy()
+	nst, err := openNotifyStore(opt.DataDir, splitTrim(os.Getenv("VD_BOT_ALLOW")))
+	if err != nil {
+		return err
+	}
+	s.notify = newNotifyService(s, nst)
 	if st.userCount() == 0 {
 		s.setupToken = randomID(12)
 		opt.Log.Warn("BELUM ADA ADMIN. Buka dashboard lalu masukkan token setup ini", "token", s.setupToken)
@@ -106,6 +113,7 @@ func Run(opt Options) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
+	go s.notify.loop(ctx)
 	go func() {
 		t := time.NewTicker(time.Minute)
 		defer t.Stop()
@@ -195,6 +203,28 @@ func (s *Server) routes() http.Handler {
 	mux.Handle("/api/a/{action}", s.api(s.handleAgent, true))
 	mux.Handle("GET /api/router/models", s.admin(s.handleRouterModels))
 	mux.Handle("/api/term/", s.admin(s.handleTerm))
+
+	// Notifikasi & bot WhatsApp.
+	mux.HandleFunc("POST /api/wa/inbound", s.handleWAInbound)
+	mux.Handle("GET /api/notify/status", s.api(s.handleNotifyStatus, true))
+	mux.Handle("GET /api/notify/log", s.api(s.handleNotifyLog, true))
+	mux.Handle("GET /api/notify/config", s.admin(s.handleNotifyConfig))
+	mux.Handle("POST /api/notify/settings", s.admin(s.handleNotifySettings))
+	mux.Handle("POST /api/notify/category", s.admin(s.handleNotifyCategoryUpsert))
+	mux.Handle("POST /api/notify/category/delete", s.admin(s.handleNotifyCategoryDelete))
+	mux.Handle("POST /api/notify/category/reset", s.admin(s.handleNotifyCategoryReset))
+	mux.Handle("POST /api/notify/recipient", s.admin(s.handleNotifyRecipientUpsert))
+	mux.Handle("POST /api/notify/recipient/delete", s.admin(s.handleNotifyRecipientDelete))
+	mux.Handle("POST /api/notify/test", s.admin(s.handleNotifyTest))
+	mux.Handle("POST /api/notify/preview", s.admin(s.handleNotifyPreview))
+	mux.Handle("POST /api/notify/bot", s.admin(s.handleNotifyBotSave))
+	mux.Handle("POST /api/notify/refresh", s.admin(s.handleNotifyRefresh))
+	mux.Handle("GET /api/notify/wa/status", s.admin(s.handleNotifyWAStatus))
+	mux.Handle("POST /api/notify/wa/connect", s.admin(s.handleNotifyWAConnect))
+	mux.Handle("POST /api/notify/wa/pair", s.admin(s.handleNotifyWAPair))
+	mux.Handle("POST /api/notify/wa/logout", s.admin(s.handleNotifyWALogout))
+	mux.Handle("POST /api/notify/wa/restart", s.admin(s.handleNotifyWARestart))
+	mux.Handle("GET /api/notify/wa/groups", s.admin(s.handleNotifyWAGroups))
 
 	return s.recoverer(s.headers(s.hostCheck(mux)))
 }

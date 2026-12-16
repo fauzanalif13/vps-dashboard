@@ -1,4 +1,4 @@
-// vpsdash: one binary, five modes (agent, panel, term, forward, health).
+// vpsdash: one binary, six modes (agent, panel, term, hostwatch, forward, health).
 // Command vpsdash is a small server dashboard in one binary with two modes,
 // following the Josjis split: "panel" serves the web UI without privileges and
 // "agent" performs a fixed list of named actions on the host.
@@ -9,12 +9,14 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"time"
 	_ "time/tzdata"
 
 	"vpsdash/internal/agent"
 	"vpsdash/internal/fwd"
+	"vpsdash/internal/hostwatch"
 	"vpsdash/internal/panel"
 	"vpsdash/internal/term"
 	"vpsdash/internal/wire"
@@ -66,6 +68,17 @@ func main() {
 			Socket:    env("VD_TERM_SOCKET", home+"/.local/state/vpsdash-term/term.sock"),
 			AllowUIDs: env("VD_TERM_ALLOW_UIDS", "65532"),
 			UploadDir: os.Getenv("VD_UPLOAD_DIR"),
+			Log:       log,
+		})
+	case "hostwatch":
+		// Runs on the host as the login user (a systemd user service) next to
+		// vpsdash-term; watches terminal/Claude Code progress for notifications.
+		home, _ := os.UserHomeDir()
+		dir := filepath.Join(home, ".local", "state", "vpsdash-term")
+		err = hostwatch.Run(hostwatch.Options{
+			Socket:    env("VD_HOSTWATCH_SOCKET", filepath.Join(dir, "notify.sock")),
+			StateDir:  env("VD_HOSTWATCH_STATE", filepath.Join(home, ".local", "state", "vpsdash-notify")),
+			AllowUIDs: env("VD_HOSTWATCH_ALLOW_UIDS", "65532"),
 			Log:       log,
 		})
 	case "forward":

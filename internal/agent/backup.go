@@ -273,6 +273,10 @@ func (b *backupRunner) start(j BackupJob, by string, ephemeral bool) bool {
 	b.gates[j.ID] = gate
 	b.saveLocked()
 	b.mu.Unlock()
+	src := jobSource(j)
+	b.a.notifyEmit("backup", "start", "Backup "+j.Name+" dimulai", src,
+		map[string]string{"nama": j.Name, "jenis": j.Kind, "status": "dimulai", "detail": src, "job": j.ID,
+			"sumber": src, "oleh": by, "judul": "Backup " + j.Name + " dimulai"})
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Hour)
 		defer cancel()
@@ -320,6 +324,13 @@ func (b *backupRunner) start(j BackupJob, by string, ephemeral bool) bool {
 			res, detail = "failed", err.Error()
 		}
 		b.a.audit.Append(by, "backups.finished", j.ID, "", res, detail)
+		st, dt := "selesai", "Selesai"
+		if err != nil {
+			st, dt = "gagal", "Gagal"
+		}
+		b.a.notifyEmit("backup", st, "Backup "+j.Name+" "+dt, detail,
+			map[string]string{"nama": j.Name, "jenis": j.Kind, "status": dt, "detail": detail, "job": j.ID,
+				"sumber": src, "oleh": by, "file": display, "ukuran": humanBytes(size), "judul": "Backup " + j.Name + " " + dt})
 	}()
 	return true
 }

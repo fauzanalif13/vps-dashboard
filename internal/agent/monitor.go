@@ -353,6 +353,7 @@ func (m *Monitor) diffEvents(ctrs []apiContainer, now int64) {
 	m.mu.Unlock()
 	for i := range evs {
 		m.appendLine(monLine{K: "e", Ev: &evs[i]})
+		m.a.noteContainerEvent(&evs[i])
 	}
 }
 

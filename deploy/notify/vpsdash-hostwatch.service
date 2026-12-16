@@ -1,0 +1,17 @@
+# Host-side watcher for terminal sessions and Claude Code progress.
+# Runs as the login user (not root), independently of vpsdash-term so
+# restarting it never ends open terminal sessions.
+[Unit]
+Description=VPS Dashboard hostwatch (terminal & Claude Code progress)
+After=default.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/lib/vpsdash/vpsdash hostwatch
+Environment=VD_HOSTWATCH_SOCKET=%h/.local/state/vpsdash-term/notify.sock
+Environment=VD_HOSTWATCH_STATE=%h/.local/state/vpsdash-notify
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target
