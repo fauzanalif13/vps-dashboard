@@ -2,7 +2,9 @@
 
 Dashboard mandiri untuk mengelola **file, container Docker, database Postgres, backup, terminal, Claude Code, dan notifikasi WhatsApp** di VPS yang sudah berjalan. Arsitekturnya mengikuti [Josjis](https://github.com/mroyyan/josjis): panel web tanpa hak istimewa + agent dengan daftar aksi tertutup.
 
-Satu binary Go, UI HTML/CSS/JS tanpa framework, dan Docker Compose untuk menjalankannya. Tersedia sebagai paket npm sehingga VPS baru bisa disiapkan dengan satu perintah. Bisa dipasang sebagai **PWA** di HP (tampilan mobile + bottom tabbar) dan tersedia dalam **Bahasa Indonesia / English**.
+Satu binary Go, UI HTML/CSS/JS tanpa framework, dan Docker Compose untuk menjalankannya. Tersedia sebagai paket npm sehingga VPS baru bisa disiapkan dengan satu perintah — **pilih komponen yang mau dipasang saat setup**, dan menu yang tidak dipilih otomatis tidak muncul di sidebar. Bisa dipasang sebagai **PWA** di HP (tampilan mobile + bottom tabbar) dan tersedia dalam **Bahasa Indonesia / English**.
+
+> Dibuat oleh **Fauzan Alif Anwar** · watermark tampil di terminal, halaman masuk, dan sidebar dashboard.
 
 > **Remote work lewat chat WhatsApp:** aktifkan menu Notifikasi untuk memantau VPS, menerima peringatan, dan mengirim perintah langsung ke terminal atau sesi Claude Code dari chat WA (`!lanjutkan`, `!#2 teks`, `!baru claude`). Lihat [Notifikasi WhatsApp](#notifikasi-whatsapp-wa-go) dan [share-via-wa.md](share-via-wa.md).
 
@@ -15,9 +17,17 @@ Kebutuhan:
 - User yang bisa mengakses Docker (`sudo usermod -aG docker $USER`, lalu login ulang)
 - `git` bila ingin auto-sync, `tar` untuk update
 
+Cara termudah:
+
 ```sh
 npm install -g github:fauzanalif13/vps-dashboard
-vpsdash setup
+vpsdash
+```
+
+Perintah `vpsdash` tanpa argumen langsung menampilkan ucapan selamat datang lalu menjalankan wizard pemasangan (`vpsdash setup` juga sama). Tanpa install permanen:
+
+```sh
+npx github:fauzanalif13/vps-dashboard
 ```
 
 Jika `npm install -g` ditolak karena folder global npm (`/usr/local`) milik root, arahkan npm ke folder user **sekali saja** (jangan jalankan `sudo npm`, karena setup akan berjalan sebagai root):
@@ -25,20 +35,35 @@ Jika `npm install -g` ditolak karena folder global npm (`/usr/local`) milik root
 ```sh
 npm config set --location=user prefix ~/.local
 npm install -g github:fauzanalif13/vps-dashboard
+vpsdash
 ```
 
-Pastikan `~/.local/bin` ada di `PATH` (umumnya sudah). Alternatif tanpa install permanen:
+Pastikan `~/.local/bin` ada di `PATH` (umumnya sudah).
 
-```sh
-npx github:fauzanalif13/vps-dashboard setup
+Saat wizard berjalan, Anda diminta **memilih komponen** dengan checkbox interaktif:
+
+```
+? Pilih komponen yang ingin dipasang
+  ↑/↓ pindah · Spasi centang/lepas · A semua/tidak · Enter lanjut
+  Ringkasan & Pengaturan selalu aktif; menu yang tidak dicentang tidak tampil di sidebar.
+
+  ❯ [x] Notifikasi — Notifikasi WhatsApp, kategori, penerima, bot WA
+    [x] Source Monitoring — Riwayat resource 1 jam–30 hari, insight, laporan PDF
+    [x] Docker — Container, image, volume, network
+    [x] Berkas — File manager: buka, edit, upload, unduh, hapus
+    ...
 ```
 
-`vpsdash setup` akan bertanya (bisa juga non-interaktif, lihat bawah), lalu:
+Komponen yang tersedia: **Notifikasi, Source Monitoring, Docker, Berkas, Pembersihan, Database, Backup, Pulihkan, Terminal, AI Router, Aktivitas, Dokumentasi**. **Ringkasan** dan **Pengaturan** selalu aktif. Komponen yang tidak dicentang tidak ditampilkan di sidebar (dan endpoint-nya ditutup), jadi tampilan dashboard benar-benar sesuai pilihan Anda.
+
+Setelah memilih komponen, wizard menanyakan folder instalasi, port, zona waktu, Tailscale, AI Router, dan auto-sync, lalu:
 
 1. menyalin file dashboard ke `~/vps-dashboard`,
-2. membuat `.env` sesuai sistem Anda,
+2. membuat `.env` sesuai sistem Anda (termasuk `VD_FEATURES` berisi komponen pilihan),
 3. membangun image dan menjalankan container,
-4. menawarkan pemasangan layanan Terminal, akses Tailscale, network AI Router, dan auto-sync.
+4. memasang layanan Terminal bila komponen Terminal dicentang.
+
+Komponen bisa diubah kapan saja: edit `VD_FEATURES` di `.env` lalu jalankan `vpsdash up`.
 
 Ambil token setup dan buat admin pertama:
 
@@ -92,7 +117,9 @@ npm install -g github:fauzanalif13/vps-dashboard
 
 | Perintah | Fungsi |
 |---|---|
-| `vpsdash setup [opsi]` | Pasang dashboard baru |
+| `vpsdash` | Pasang baru (sama dengan `vpsdash setup`) atau tampilkan info bila sudah terpasang |
+| `vpsdash setup [opsi]` | Pasang dashboard baru + pilih komponen |
+| `vpsdash install [opsi]` | Alias untuk `vpsdash setup` |
 | `vpsdash update [--check]` | Perbarui dari GitHub |
 | `vpsdash status` | Ringkasan versi + status container |
 | `vpsdash token` | Tampilkan token setup admin pertama |
@@ -105,7 +132,10 @@ npm install -g github:fauzanalif13/vps-dashboard
 ### Setup non-interaktif
 
 ```sh
-vpsdash setup --yes                       # pakai deteksi default
+vpsdash setup --yes                       # pakai deteksi default (semua komponen)
+vpsdash setup --features docker,files,backups,terminal
+vpsdash setup --minimal                   # hanya Ringkasan & Pengaturan
+vpsdash setup --no-notify --no-docs       # semua komponen kecuali yang disebut
 vpsdash setup --yes --tailscale --terminal
 vpsdash setup --dir ~/dashboard --port 24817 --tz Asia/Jakarta
 vpsdash setup --yes --sync-remote git@github.com:you/repo-vps.git --sync-key ~/.ssh
@@ -117,6 +147,9 @@ vpsdash setup --dry-run                   # tulis file, jangan jalankan Docker
 | `--dir <path>` | Folder instalasi (default `~/vps-dashboard`) |
 | `--port <port>` | Port loopback (default `24817`) |
 | `--tz <zona>` | Zona waktu jadwal backup |
+| `--features <a,b,...>` | Komponen yang dipasang (mis. `docker,files,terminal`) |
+| `--minimal` | Hanya Ringkasan & Pengaturan |
+| `--<komponen>` / `--no-<komponen>` | Nyalakan/matikan satu komponen: `notify`, `monitor`, `docker`, `files`, `clean`, `db`, `backups`, `restore`, `terminal`, `airouter`, `activity`, `docs` |
 | `--tailscale` / `--no-tailscale` | Akses lewat alamat Tailscale host |
 | `--tailscale-https` | Tambah container HTTPS Tailscale |
 | `--terminal` / `--no-terminal` | Layanan Terminal (systemd user) |
@@ -124,6 +157,7 @@ vpsdash setup --dry-run                   # tulis file, jangan jalankan Docker
 | `--sync-remote <ssh>` | Aktifkan auto-sync ke repo Anda |
 | `--sync-key <dir>` | Folder deploy key + `known_hosts` |
 | `--protected <a,b>` | Container yang hanya bisa diubah admin |
+| `--yes` | Non-interaktif (pakai default) |
 | `--force` | Timpa template (file `.env` tetap disimpan) |
 
 ## Fitur
@@ -147,6 +181,10 @@ vpsdash setup --dry-run                   # tulis file, jangan jalankan Docker
 
 Tampilan juga mendukung **mode gelap/terang**, pilihan bahasa **ID/EN**, dan **PWA** (install ke home screen HP; tombol Menu & tab cepat Ringkasan / Monitoring / Docker / Terminal di bagian bawah).
 
+**Komponen opsional saat pemasangan:** setiap menu di atas (kecuali Ringkasan & Pengaturan) bisa dilepas saat `vpsdash setup`. Menu yang tidak dipilih tidak muncul di sidebar, dan akses API-nya ditolak. Daftar pilihan disimpan di variabel `VD_FEATURES` pada `.env`.
+
+**Sapaan & watermark:** CLI menampilkan ucapan selamat datang saat pemasangan, sedangkan dashboard menampilkan sapaan selamat datang saat masuk serta watermark **by Fauzan Alif Anwar** di halaman login dan bagian bawah sidebar.
+
 **Peran:** Viewer (Ringkasan, Notifikasi ringkasan & kegiatan, Docker, AI Router, Dokumentasi) · Operator (+ File, Cleaning, Database, Backup) · Admin (+ Terminal, Pulihkan, Aktivitas, pengguna, pengaturan, konfigurasi Notifikasi & Bot WA).
 
 ## Konfigurasi `.env`
@@ -164,6 +202,7 @@ Tampilan juga mendukung **mode gelap/terang**, pilihan bahasa **ID/EN**, dan **P
 | `COMPOSE_PROFILES` | kosong | `tailscale`, `tailscale-https`, `sync` |
 | `COMPOSE_FILE` | — | Diisi `vpsdash router on` untuk network AI Router |
 | `VD_TERM_DIR` | `~/.local/state/vpsdash-term` | Socket layanan Terminal |
+| `VD_FEATURES` | kosong = semua | Komponen yang dipasang, pisahkan koma (`notify,monitor,docker,files,clean,db,backups,restore,terminal,airouter,activity,docs`). `core` = hanya Ringkasan & Pengaturan. Ditulis otomatis oleh `vpsdash setup`. |
 | `VD_WA_URL` | `http://wa-go:3000` | URL gateway wa-go (mode Notifikasi) |
 | `VD_WA_KEY` | kosong | API key wa-go (`X-Api-Key`) |
 | `VD_WA_SESSION` | `default` | Nama sesi WhatsApp di wa-go |
@@ -185,6 +224,16 @@ Pengaturan aplikasi (folder, user, backup, container dilindungi, dll.) disimpan 
 - Agent memegang Docker socket dan `/` host, jadi **setara root**. Karena itu panel sengaja hanya terbuka lewat SSH tunnel atau Tailscale — jangan pernah membuka port panel ke internet publik.
 
 ## Komponen opsional
+
+### Memilih/mengubah komponen
+
+Saat pemasangan, wizard menanyakan komponen mana yang ingin dipasang. Untuk mengubahnya setelah terpasang, edit `VD_FEATURES` di `~/vps-dashboard/.env` (pisahkan koma, atau `core` untuk hanya Ringkasan & Pengaturan), lalu jalankan:
+
+```sh
+vpsdash up
+```
+
+Contoh: `VD_FEATURES=notify,docker,files,db,backups,terminal,activity,docs` — menu Monitoring, Pembersihan, Pulihkan, dan AI Router tidak akan tampil di sidebar.
 
 ### Terminal
 
@@ -307,4 +356,4 @@ UI memakai HTML/CSS/JS biasa yang di-embed ke binary — tanpa framework dan tan
 
 ## Lisensi
 
-MIT. Dibuat untuk kebutuhan pribadi, terinspirasi [Josjis](https://github.com/mroyyan/josjis).
+MIT. Dibuat oleh **Fauzan Alif Anwar** untuk kebutuhan pribadi, terinspirasi [Josjis](https://github.com/mroyyan/josjis).

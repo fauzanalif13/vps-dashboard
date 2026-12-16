@@ -308,8 +308,8 @@ function start() {
 async function boot() {
   try {
     const s = await api('/api/state');
-    if (s.setup) return renderSetup();
     state.features = Array.isArray(s.features) ? s.features : null;
+    if (s.setup) return renderSetup();
     if (!s.user) return renderLogin();
     state.user = s.user;
     start();
