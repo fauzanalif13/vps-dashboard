@@ -1,4 +1,4 @@
-import { h, clear, icon, btn, act, poll, bytes, bytesParts, duration, pct, unixTime, can, fail, modal, seg, empty } from '../ui.js';
+import { h, clear, icon, btn, iconBtn, act, poll, bytes, bytesParts, duration, pct, unixTime, can, fail, modal, seg, empty } from '../ui.js';
 import { t, locale, titleParts } from '../i18n.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -261,65 +261,107 @@ function specItem(label, value, title) {
 
 // ---------- Tur cepat ----------
 
-function tourSteps() {
-  return [
+function tourSteps(ctx) {
+  const all = [
     {
-      icon: 'grid', title: t('Ringkasan'), page: '#/overview',
+      icon: 'grid', title: t('Ringkasan'), where: t('Ringkasan'), page: '#/overview', target: 'overview-tiles',
       body: [
         t('Halaman ini menampilkan detak VPS Anda: CPU, memori, disk, jaringan, load, spesifikasi host, grafik 24 jam, container bermasalah, dan backup terakhir.'),
         t('Di HP, dashboard bisa dipasang seperti aplikasi (PWA) lewat menu pengguna → Pasang aplikasi.'),
       ],
       tips: [
         t('Warna tile: hijau limau = CPU, gelap = memori, ungu = disk, biru = jaringan.'),
-        t('Klik grafik 24 jam untuk melihat rincian metrik per menit.'),
       ],
     },
     {
-      icon: 'bell', title: t('Notifikasi & Bot WhatsApp'), page: '#/notify',
+      icon: 'activity', title: t('Grafik 24 jam'), where: t('Ringkasan'), page: '#/overview', target: 'overview-history',
       body: [
-        t('Menu Notifikasi mencatat kegiatan yang berjalan di VPS: perubahan container, backup, progres pekerjaan, peringatan disk/memori, sesi terminal, dan ringkasan Claude Code.'),
-        t('Kejadian dikirim ke WhatsApp lewat gateway wa-go. Anda bisa mengatur kategori, template pesan, penerima, jam tenang, serta batas peringatan.'),
-        t('Tersedia juga bot asisten WA: chat nomor bot yang tertaut untuk menanyakan status, monitoring, docker, backup, terminal, dan ringkasan Claude Code.'),
+        t('Kartu 24 jam merangkum CPU, memori, dan load satu hari terakhir. Klik grafik atau tombol Rincian untuk membuka riwayat per menit beserta tabel statistik.'),
       ],
-      tips: [
-        t('Pindai QR atau minta kode pairing di Notifikasi → WhatsApp untuk menautkan nomor bot.'),
-        t('Isi nomor yang diizinkan di tab Bot agar hanya Anda yang dilayani.'),
+      tips: [t('Gunakan untuk melihat lonjakan pemakaian sebelum memutuskan menambah resource.')],
+    },
+    {
+      icon: 'box', title: t('Container & backup terakhir'), where: t('Ringkasan'), page: '#/overview', target: 'overview-containers',
+      body: [
+        t('Kartu Container menunjukkan berapa container yang berjalan dan mana yang bermasalah; klik Lihat semua untuk masuk ke halaman Docker.'),
+        t('Di sebelahnya ada pintasan File, Database, dan Log container, serta ringkasan backup terakhir.'),
       ],
     },
     {
-      icon: 'monitor', title: t('Source Monitoring'), page: '#/monitor',
+      icon: 'bell', title: t('Notifikasi & kegiatan'), where: t('Notifikasi'), page: '#/notify/ringkasan', target: 'notify-stats',
       body: [
-        t('Laporan pemakaian sumber daya untuk 24 jam, 7 hari, atau 30 hari: tren CPU, memori, disk, jaringan, kontainer teratas, dan rekomendasi.'),
-        t('Bisa diunduh sebagai PDF untuk arsip atau laporan.'),
+        t('Halaman Notifikasi mencatat semua kegiatan di VPS: status gateway WhatsApp, jumlah pesan hari ini, pemantauan terminal, dan log kegiatan terbaru.'),
+        t('Kejadian dikirim ke WhatsApp lewat gateway wa-go sesuai kategori, template, penerima, dan jam tenang yang Anda atur.'),
+      ],
+      tips: [t('Gunakan tab Kegiatan untuk menyaring log berdasarkan kategori dan status pengiriman.')],
+    },
+    {
+      icon: 'link', title: t('Gateway WhatsApp'), where: t('Notifikasi · WhatsApp'), page: '#/notify/whatsapp', target: 'notify-wa', need: 'admin',
+      body: [
+        t('Tautkan nomor bot dengan memindai QR atau meminta kode pairing. Status koneksi, nomor tertaut, dan pengujian kirim ada di sini.'),
+      ],
+      tips: [t('Selama QR belum dipindai, notifikasi tetap tercatat di log tetapi tidak dikirim ke WhatsApp.')],
+    },
+    {
+      icon: 'bell', title: t('Bot asisten WhatsApp'), where: t('Notifikasi · Bot'), page: '#/notify/bot', target: 'notify-bot', need: 'admin',
+      body: [
+        t('Bot membalas chat dari nomor yang diizinkan. Anda bisa menanyakan status, monitoring, docker, backup, terminal, dan ringkasan Claude Code.'),
+        t('Awali pesan dengan ! untuk meneruskannya langsung ke terminal, misalnya !baru claude atau !#2 teks.'),
+      ],
+      tips: [t('Isi daftar nomor yang diizinkan agar hanya Anda yang dilayani bot.')],
+    },
+    {
+      icon: 'monitor', title: t('Source Monitoring'), where: t('Source Monitoring'), page: '#/monitor', target: 'monitor-controls',
+      body: [
+        t('Laporan pemakaian sumber daya untuk 1 jam sampai 30 hari: tren CPU, memori, disk, jaringan, kontainer teratas, dan rekomendasi.'),
+        t('Pilih rentang waktu di sini, lalu unduh PDF untuk arsip atau laporan.'),
       ],
       tips: [t('Gunakan untuk melihat kontainer mana yang paling boros memori/CPU.')],
     },
     {
-      icon: 'box', title: t('Docker'), page: '#/docker',
+      icon: 'box', title: t('Docker'), where: t('Docker'), page: '#/docker', target: 'docker-tabs',
       body: [
         t('Kelola container per proyek compose: start, stop, restart, jeda, lihat log, inspect, serta image, volume, dan network.'),
       ],
       tips: [t('Container bertanda "dilindungi" hanya bisa dihentikan admin dengan konfirmasi.')],
     },
     {
-      icon: 'folder', title: t('File & Pembersihan'), page: '#/files',
+      icon: 'folder', title: t('Berkas'), where: t('Berkas'), page: '#/files', target: 'files-card', need: 'operator',
       body: [
-        t('File: buka folder Home, Docker volumes, dan sertifikat. Upload drag & drop, edit, kompres/ekstrak, cari, ganti izin.'),
-        t('Pembersihan: analisis ruang disk (cache, log, image/container Docker) lalu hapus dengan konfirmasi.'),
+        t('Buka folder Home, Docker volumes, dan sertifikat. Upload drag & drop, edit, kompres/ekstrak, cari, dan ganti izin file.'),
       ],
       tips: [t('Folder Docker volumes dan Sertifikat hanya-baca untuk keamanan.')],
     },
     {
-      icon: 'db', title: t('Database, Backup & Pulihkan'), page: '#/backups',
+      icon: 'broom', title: t('Pembersihan'), where: t('Pembersihan'), page: '#/clean', target: 'clean-docker', need: 'operator',
       body: [
-        t('Database: jelajahi Postgres di Docker dan jalankan query SQL (baca-saja secara bawaan).'),
-        t('Backup: jadwal harian/mingguan atau manual dengan progres; bisa dijeda dan diunduh otomatis.'),
-        t('Pulihkan (admin): kembalikan database, folder, atau arsip lengkap hanya dari backup bertanda tangan HMAC kunci VPS ini.'),
+        t('Analisis ruang disk dari cache, log, image/container Docker, dan file besar, lalu bersihkan dengan konfirmasi.'),
+      ],
+      tips: [t('Pembersihan Docker bisa menghentikan sementara container yang berjalan — baca konfirmasinya.')],
+    },
+    {
+      icon: 'db', title: t('Database'), where: t('Database'), page: '#/db', target: 'db-body', need: 'operator',
+      body: [
+        t('Jelajahi tabel database Postgres di Docker dan jalankan query SQL. Mode baca-saja aktif secara bawaan.'),
+      ],
+      tips: [t('Uji query perubahan di database percobaan sebelum menyentuh data produksi.')],
+    },
+    {
+      icon: 'archive', title: t('Backup'), where: t('Backup'), page: '#/backups', target: 'backups-jobs', need: 'operator',
+      body: [
+        t('Atur jadwal backup harian/mingguan atau jalankan backup manual. Progres berjalan tampil di atas, dan backup manual bisa diunduh otomatis.'),
+      ],
+      tips: [t('Periksa daftar backup terakhir secara berkala untuk memastikan jadwal berjalan.')],
+    },
+    {
+      icon: 'restore', title: t('Pulihkan'), where: t('Pulihkan'), page: '#/restore', target: 'restore-files', need: 'admin',
+      body: [
+        t('Kembalikan database, folder, atau arsip lengkap hanya dari backup bertanda tangan HMAC kunci VPS ini.'),
       ],
       tips: [t('Uji pemulihan di database/folder percobaan sebelum acara penting.')],
     },
     {
-      icon: 'terminal', title: t('Terminal & Claude Code'), page: '#/terminal',
+      icon: 'terminal', title: t('Terminal & Claude Code'), where: t('Terminal'), page: '#/terminal', target: 'term-card', need: 'admin',
       body: [
         t('Shell asli di VPS sebagai user login Anda. Sesi tetap berjalan walau halaman ditutup; buka lagi untuk melanjutkan.'),
         t('Buka tab Claude Code, pilih Provider dan Model di toolbar (lewat AI Router), lalu bekerja seperti di SSH.'),
@@ -330,53 +372,154 @@ function tourSteps() {
       ],
     },
     {
-      icon: 'network', title: t('AI Router'), page: '#/airouter',
+      icon: 'network', title: t('AI Router'), where: t('AI Router'), page: '#/airouter', target: 'airouter-main',
       body: [
         t('Kelola OmniRoute: pilih provider/model global Claude Code, lihat pemakaian AI 24 jam/7/30 hari, dan atur API key native.'),
       ],
       tips: [t('Hanya provider yang sudah punya API key yang ditampilkan di pemilih model.')],
     },
     {
-      icon: 'shield', title: t('Aktivitas, Dokumentasi & Pengaturan'), page: '#/docs',
+      icon: 'file', title: t('Dokumentasi'), where: t('Dokumentasi'), page: '#/docs', target: 'docs-wrap',
       body: [
-        t('Aktivitas mencatat semua perubahan berantai hash SHA-256 agar dapat diaudit.'),
-        t('Dokumentasi berisi panduan singkat tiap fitur. Pengaturan mengelola akun, 2FA, pengguna & peran, folder, backup, dan container dilindungi.'),
+        t('Panduan singkat tiap fitur: klik bagian di daftar isi untuk membuka penjelasan dan langkah yang sering dipakai.'),
+      ],
+    },
+    {
+      icon: 'activity', title: t('Aktivitas'), where: t('Aktivitas'), page: '#/activity', target: 'activity-card', need: 'admin',
+      body: [
+        t('Semua perubahan dicatat berantai dengan hash SHA-256 sehingga dapat diaudit. Baris yang diubah atau dihapus akan ketahuan.'),
+      ],
+      tips: [t('Gunakan kotak pencarian untuk menyaring berdasarkan pengguna, aksi, atau target.')],
+    },
+    {
+      icon: 'settings', title: t('Pengaturan'), where: t('Pengaturan'), page: '#/settings', target: 'settings-body',
+      body: [
+        t('Kelola akun, 2FA, pengguna & peran, folder yang bisa dibuka, batas file, backup, dan container dilindungi.'),
       ],
       tips: [t('Peran: Viewer melihat, Operator mengelola, Admin mengubah pengaturan sensitif.')],
     },
   ];
+  return all.filter((s) => !s.need || can(ctx.user, s.need));
 }
 
+let activeTour = null;
+
 function openTour(ctx, startAt = 0) {
-  const steps = tourSteps();
+  if (activeTour) activeTour.close();
+  const steps = tourSteps(ctx);
+  if (!steps.length) return;
   let idx = Math.max(0, Math.min(steps.length - 1, startAt));
-  const body = h('div', { class: 'stack', style: { gap: '14px' } });
+  let closed = false;
+  let hlTarget = null;
+  let stepSeq = 0;
+  let findT = null;
+  let moveT = null;
+
   const finish = () => { try { localStorage.setItem('vd.tour.seen', '1'); } catch { /* ignore */ } };
-  const m = modal({ title: t('Tur cepat VPS Dashboard'), size: 'mid', body, onClose: finish });
+
+  const spot = h('div', { class: 'tour-spot', hidden: true, 'aria-hidden': 'true' });
+  const body = h('div', { class: 'stack', style: { gap: '10px' } });
+  const card = h('div', { class: 'tour-card', role: 'dialog', 'aria-label': t('Tur cepat VPS Dashboard'), tabindex: '-1' }, body);
+
+  const placeSpot = () => {
+    if (closed || !hlTarget) return;
+    if (!hlTarget.isConnected) { hlTarget = null; spot.hidden = true; return; }
+    const r = hlTarget.getBoundingClientRect();
+    if (!r.width && !r.height) { spot.hidden = true; return; }
+    const pad = 6;
+    spot.hidden = false;
+    spot.style.left = Math.round(r.left - pad) + 'px';
+    spot.style.top = Math.round(r.top - pad) + 'px';
+    spot.style.width = Math.round(r.width + pad * 2) + 'px';
+    spot.style.height = Math.round(r.height + pad * 2) + 'px';
+  };
+  const onMove = () => {
+    if (moveT) cancelAnimationFrame(moveT);
+    moveT = requestAnimationFrame(placeSpot);
+  };
+  const onKey = (e) => {
+    if (closed) return;
+    if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+    const active = document.activeElement;
+    if (active && active !== document.body && !card.contains(active)) return;
+    if (e.key === 'ArrowRight' && idx < steps.length - 1) { e.preventDefault(); idx++; draw(); }
+    else if (e.key === 'ArrowLeft' && idx > 0) { e.preventDefault(); idx--; draw(); }
+  };
+
+  const highlightFor = (s) => {
+    const seq = ++stepSeq;
+    hlTarget = null;
+    spot.hidden = true;
+    clearTimeout(findT);
+    if (!s.target) return;
+    const started = Date.now();
+    let found = false;
+    const attempt = () => {
+      if (closed || seq !== stepSeq) return;
+      const el = document.querySelector('[data-tour="' + s.target + '"]');
+      if (el) {
+        hlTarget = el;
+        if (!found) {
+          found = true;
+          el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+        }
+        placeSpot();
+      }
+      const elapsed = Date.now() - started;
+      if (!found && elapsed < 6000) findT = setTimeout(attempt, 150);
+      else if (found && elapsed < 4000) findT = setTimeout(attempt, 350);
+    };
+    // Let route() mount the destination page before looking for the target.
+    findT = setTimeout(attempt, 60);
+  };
+
+  function close() {
+    if (closed) return;
+    closed = true;
+    finish();
+    clearTimeout(findT);
+    if (moveT) cancelAnimationFrame(moveT);
+    document.removeEventListener('keydown', onKey);
+    window.removeEventListener('scroll', onMove, true);
+    window.removeEventListener('resize', onMove);
+    card.remove();
+    spot.remove();
+    if (activeTour && activeTour.close === close) activeTour = null;
+  }
+
   const draw = () => {
     const s = steps[idx];
+    if (s.page && location.hash !== s.page) ctx.go(s.page);
     clear(body,
-      h('div', { class: 'row', style: { gap: '14px', alignItems: 'flex-start' } },
-        h('div', { class: 'ficon dir', style: { width: '44px', height: '44px', borderRadius: '14px' } }, icon(s.icon, 22)),
-        h('div', { class: 'grow' },
-          h('div', { class: 'eyebrow muted' }, t('Langkah {n} dari {total}', { n: idx + 1, total: steps.length })),
-          h('h2', { class: 'h2', style: { marginTop: '4px' } }, s.title))),
-      ...s.body.map((p) => h('p', { style: { margin: 0, lineHeight: 1.65 } }, p)),
-      s.tips && s.tips.length > 0 && h('div', { class: 'card', style: { padding: '14px 18px', background: 'var(--card2)', borderRadius: '18px' } },
-        h('div', { class: 'eyebrow muted', style: { marginBottom: '6px' } }, t('Tips')),
-        h('ul', { style: { margin: 0, paddingLeft: '20px', lineHeight: 1.7 } }, s.tips.map((x) => h('li', null, x)))),
-      h('div', { class: 'row wrap', style: { gap: '8px', marginTop: '4px' } },
-        h('div', { class: 'row', style: { gap: '5px', flex: '1' } }, steps.map((_, i) => h('span', {
+      h('div', { class: 'row', style: { gap: '12px', alignItems: 'flex-start' } },
+        h('div', { class: 'ficon dir', style: { width: '42px', height: '42px', borderRadius: '14px', flex: 'none' } }, icon(s.icon, 21)),
+        h('div', { class: 'grow', style: { minWidth: 0 } },
+          h('div', { class: 'eyebrow muted' }, t('Langkah {n} dari {total}', { n: idx + 1, total: steps.length }), s.where ? ' · ' + s.where : ''),
+          h('h2', { class: 'h2', style: { marginTop: '2px', fontSize: '21px' } }, s.title)),
+        iconBtn('close', t('Tutup tur'), close, { sm: true })),
+      ...s.body.map((p) => h('p', { style: { margin: 0, lineHeight: 1.6, fontSize: '14px' } }, p)),
+      s.tips && s.tips.length > 0 && h('div', { class: 'tour-tips' },
+        h('div', { class: 'eyebrow muted', style: { marginBottom: '4px' } }, t('Tips')),
+        h('ul', { style: { margin: 0, paddingLeft: '18px', lineHeight: 1.6, fontSize: '13.5px' } }, s.tips.map((x) => h('li', null, x)))),
+      h('div', { class: 'row wrap', style: { gap: '8px', marginTop: '2px', alignItems: 'center' } },
+        h('div', { class: 'row', style: { gap: '5px', flex: '1', flexWrap: 'wrap', minWidth: '80px' } }, steps.map((_, i) => h('span', {
           style: { width: i === idx ? '18px' : '7px', height: '7px', borderRadius: '99px', background: i === idx ? 'var(--accent)' : 'var(--line)', transition: 'width .15s' },
         }))),
-        s.page && h('button', { class: 'btn sm', type: 'button', onclick: () => { finish(); m.close(); ctx.go(s.page); } }, t('Buka halaman'), icon('arrow', 15)),
         idx > 0 && btn(t('Sebelumnya'), { sm: true, onclick: () => { idx--; draw(); } }),
         idx < steps.length - 1
           ? btn(t('Berikutnya'), { kind: 'primary', sm: true, icon: 'arrow', onclick: () => { idx++; draw(); } })
-          : btn(t('Selesai'), { kind: 'primary', sm: true, icon: 'check', onclick: () => { finish(); m.close(); toastTourDone(); } })),
+          : btn(t('Selesai'), { kind: 'primary', sm: true, icon: 'check', onclick: () => { finish(); close(); toastTourDone(); } })),
     );
+    highlightFor(s);
   };
+
+  document.addEventListener('keydown', onKey);
+  window.addEventListener('scroll', onMove, true);
+  window.addEventListener('resize', onMove);
+  document.body.append(spot, card);
+  activeTour = { close };
   draw();
+  setTimeout(() => { if (!closed) card.focus?.(); }, 30);
 }
 
 function toastTourDone() {
@@ -385,10 +528,10 @@ function toastTourDone() {
 
 export default function overview(el, ctx) {
   const head = h('div', { class: 'head' });
-  const tiles = h('div', { class: 'grid g4' });
+  const tiles = h('div', { class: 'grid g4', dataset: { tour: 'overview-tiles' } });
   const row2 = h('div', { class: 'grid g3', style: { marginTop: '20px' } });
   const row3 = h('div', { class: 'grid g3', style: { marginTop: '20px' } });
-  const disksCard = h('div', { class: 'card', style: { marginTop: '20px' } });
+  const disksCard = h('div', { class: 'card', style: { marginTop: '20px' }, dataset: { tour: 'overview-disks' } });
   let tourBanner = null;
   try {
     if (localStorage.getItem('vd.tour.seen') !== '1') {
@@ -466,7 +609,7 @@ export default function overview(el, ctx) {
     const running = c.states.running || 0;
     const stopped = c.total - running;
     clear(row2,
-      h('div', { class: 'card' },
+      h('div', { class: 'card', dataset: { tour: 'overview-containers' } },
         h('div', { class: 'cardhead' }, h('h2', { class: 'grow' }, t('Container')), h('a', { class: 'btn sm', href: '#/docker' }, t('Lihat semua'))),
         c.error ? h('p', { class: 'bad' }, c.error) :
           h('div', null,
@@ -480,7 +623,7 @@ export default function overview(el, ctx) {
             c.problems?.length
               ? h('ul', { class: 'list' }, c.problems.slice(0, 5).map((p) => h('li', null, h('span', { class: 'dot ' + (p.state === 'running' ? 'warn' : 'bad') }), h('b', { class: 'grow ellipsis' }, p.name), h('span', { class: 'muted ellipsis', style: { maxWidth: '50%' } }, p.status))))
               : h('p', { class: 'muted', style: { margin: 0 } }, h('span', { class: 'dot ok' }), ' ', t('Tidak ada container bermasalah.')))),
-      h('div', { class: 'card' },
+      h('div', { class: 'card', dataset: { tour: 'overview-history' } },
         h('div', { class: 'cardhead' }, h('h2', { class: 'grow' }, t('24 jam')),
           h('div', { class: 'legend' },
             h('span', null, h('i', { style: { background: COLOR.cpu } }), 'CPU'),
@@ -500,7 +643,7 @@ export default function overview(el, ctx) {
           can(ctx.user, 'operator') && h('a', { class: 'shortcut', href: '#/files' }, t('File'), icon('arrow', 22)),
           can(ctx.user, 'operator') && h('a', { class: 'shortcut', href: '#/db' }, t('Database'), icon('arrow', 22)),
           h('a', { class: 'shortcut', href: '#/docker' }, t('Log container'), icon('arrow', 22))),
-        h('div', { class: 'card', style: { flex: 1 } },
+        h('div', { class: 'card', style: { flex: 1 }, dataset: { tour: 'overview-backup' } },
           h('div', { class: 'eyebrow muted' }, t('Backup terakhir')),
           o.backup && o.backup.at
             ? h('div', null, h('div', { class: 'h2', style: { marginTop: '14px' } }, o.backup.ok ? t('Berhasil') : t('Gagal')),
@@ -515,7 +658,7 @@ export default function overview(el, ctx) {
     const disks = (host.blockDevices || []).map((d) => `${d.name}${d.model ? ' ' + d.model : ''} ${bytes(d.size)}`);
     const nets = (host.nets || []).map((n) => n.name + (n.speed > 0 ? ' ' + speed(n.speed) : ''));
     clear(row3,
-      h('div', { class: 'card' },
+      h('div', { class: 'card', dataset: { tour: 'overview-specs' } },
         h('div', { class: 'cardhead' }, h('h2', { class: 'grow' }, t('Spesifikasi')), h('span', { class: 'muted', style: { fontSize: '12px' } }, t('dari host'))),
         h('dl', { class: 'specs' },
           platformName && specItem(t('Platform'), platformName, platform.bios),
