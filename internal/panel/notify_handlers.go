@@ -3,6 +3,7 @@ package panel
 import (
 	"context"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -148,6 +149,8 @@ func (s *Server) handleNotifyConfig(w http.ResponseWriter, r *http.Request) erro
 		"recipients":     s.notify.store.recipients(),
 		"bot":            s.notify.store.botConfig(),
 		"botDefaults":    defaultBotTemplates,
+		"botAIDefaults":  defaultBotAI,
+		"botTestChat":    s.notify.store.botChat("__test__"),
 		"customTemplate": customCategoryTemplate,
 		"customVars":     customCategorySample.Vars,
 		"customSample":   customCategorySample.Data,
@@ -373,6 +376,109 @@ func (s *Server) handleNotifyBotSave(w http.ResponseWriter, r *http.Request) err
 	}
 	s.note(r, userOf(r).Username, "notify.bot", "", "ok", "")
 	writeJSON(w, 200, saved)
+	return nil
+}
+
+// ---------- bot test chat & history ----------
+
+func (s *Server) handleNotifyBotChat(w http.ResponseWriter, r *http.Request) error {
+	if err := s.needNotify(); err != nil {
+		return err
+	}
+	var q struct {
+		Text string `json:"text"`
+	}
+	if err := decode(r, &q); err != nil {
+		return err
+	}
+	text := strings.TrimSpace(q.Text)
+	if text == "" {
+		return errf(400, "pesan uji kosong")
+	}
+	if len([]rune(text)) > 2000 {
+		return errf(400, "pesan terlalu panjang (maks. 2000 karakter)")
+	}
+	bot := s.notify.store.botConfig()
+	if !bot.Enabled {
+		return errf(400, "Bot sedang nonaktif. Aktifkan lalu simpan pengaturan dulu.")
+	}
+	lower := strings.ToLower(text)
+	if strings.HasPrefix(text, "!") || strings.HasPrefix(lower, "/term ") || strings.HasPrefix(lower, "/t ") {
+		return errf(400, "Perintah !... hanya berlaku di WhatsApp dan tidak dijalankan dari uji coba.")
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 70*time.Second)
+	defer cancel()
+	res := s.notify.botGenerate(ctx, bot, "__test__", "Uji Dashboard", text)
+	reply := strings.TrimSpace(res.Reply)
+	if reply == "" {
+		reply = s.notify.renderBotTemplate(bot, s.notify.currentServerName(), bot.Templates.Unknown)
+	}
+	now := time.Now().Unix()
+	botName := strings.TrimSpace(bot.AI.Name)
+	if botName == "" {
+		botName = defaultBotAI.Name
+	}
+	s.notify.store.appendBotTurn("__test__",
+		BotChatMessage{TS: now, Role: "user", Name: "Kamu (uji)", Text: clipRunes(text, 2000)},
+		BotChatMessage{TS: now, Role: "assistant", Name: botName, Text: clipRunes(reply, 4000), Source: res.Source, Model: res.Model})
+	out := map[string]any{"reply": reply, "intent": res.Intent, "source": res.Source, "model": res.Model}
+	if res.AIErr != "" {
+		out["aiError"] = res.AIErr
+	}
+	writeJSON(w, 200, out)
+	return nil
+}
+
+type botThreadView struct {
+	Chat     string           `json:"chat"`
+	Name     string           `json:"name,omitempty"`
+	LastTS   int64            `json:"lastTs"`
+	Count    int              `json:"count"`
+	Messages []BotChatMessage `json:"messages"`
+}
+
+func (s *Server) handleNotifyBotChats(w http.ResponseWriter, r *http.Request) error {
+	if err := s.needNotify(); err != nil {
+		return err
+	}
+	threads := make([]botThreadView, 0)
+	for chat, msgs := range s.notify.store.botChats() {
+		if chat == "__test__" || len(msgs) == 0 {
+			continue
+		}
+		name := ""
+		for _, m := range msgs {
+			if m.Role == "user" && strings.TrimSpace(m.Name) != "" {
+				name = m.Name
+				break
+			}
+		}
+		threads = append(threads, botThreadView{
+			Chat: chat, Name: name, LastTS: msgs[len(msgs)-1].TS, Count: len(msgs), Messages: msgs,
+		})
+	}
+	sort.Slice(threads, func(i, j int) bool { return threads[i].LastTS > threads[j].LastTS })
+	writeJSON(w, 200, map[string]any{"threads": threads, "count": len(threads)})
+	return nil
+}
+
+func (s *Server) handleNotifyBotChatClear(w http.ResponseWriter, r *http.Request) error {
+	if err := s.needNotify(); err != nil {
+		return err
+	}
+	var q struct {
+		Chat string `json:"chat"`
+	}
+	if err := decode(r, &q); err != nil {
+		return err
+	}
+	chat := strings.TrimSpace(q.Chat)
+	if chat == "" {
+		return errf(400, "chat wajib diisi")
+	}
+	s.notify.store.clearBotChat(chat)
+	s.note(r, userOf(r).Username, "notify.bot.chat", clipRunes(chat, 60), "ok", "")
+	writeJSON(w, 200, map[string]any{"ok": true})
 	return nil
 }
 

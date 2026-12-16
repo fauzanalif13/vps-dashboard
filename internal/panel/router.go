@@ -2,6 +2,7 @@ package panel
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -58,6 +59,31 @@ func (s *Server) routerCredentials(r *http.Request) (*routerCred, error) {
 	s.routerC = &routerCred{Key: v.Key, Model: v.Model}
 	s.routerAt = time.Now()
 	return s.routerC, nil
+}
+
+// routerCredentialsCtx is the background variant used by the WhatsApp bot,
+// where there is no browser request to inherit an identity from.
+func (s *Server) routerCredentialsCtx(ctx context.Context) (*routerCred, error) {
+	s.routerMu.Lock()
+	if s.routerC != nil && time.Since(s.routerAt) < 5*time.Minute {
+		c := s.routerC
+		s.routerMu.Unlock()
+		return c, nil
+	}
+	s.routerMu.Unlock()
+	var v struct {
+		Key   string `json:"key"`
+		Model string `json:"model"`
+	}
+	if err := s.agentCall(ctx, "router.creds", nil, &v); err != nil {
+		return nil, err
+	}
+	c := &routerCred{Key: v.Key, Model: v.Model}
+	s.routerMu.Lock()
+	s.routerC = c
+	s.routerAt = time.Now()
+	s.routerMu.Unlock()
+	return c, nil
 }
 
 // agentAction calls one agent action as the caller, the same way handleAgent

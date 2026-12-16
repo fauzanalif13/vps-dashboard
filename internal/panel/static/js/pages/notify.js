@@ -637,31 +637,117 @@ function pesan(el, ctx, admin) {
 // Bot WhatsApp
 // ============================================================================
 
+function chatBubble(m, botName) {
+  const user = m.role !== 'assistant';
+  const who = user
+    ? t('Pengirim') + ': ' + (m.name || 'Pengguna')
+    : t('Penerima') + ': ' + (m.name || botName || t('Asisten'));
+  const meta = [m.source, m.model].filter(Boolean).join(' · ');
+  return h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: user ? 'flex-end' : 'flex-start', gap: '3px' } },
+    h('div', { class: 'faint', style: { fontSize: '11px', margin: '0 4px' } }, who, meta ? ' · ' + meta : ''),
+    h('div', {
+      style: {
+        maxWidth: '86%', padding: '9px 12px', borderRadius: '14px',
+        background: user ? 'var(--accent)' : 'var(--card2)',
+        color: user ? 'var(--on-accent)' : 'inherit',
+        border: user ? 'none' : '1.5px solid var(--line)',
+        whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: '13.5px', lineHeight: 1.55,
+      },
+    }, m.text));
+}
+
+function chatStream(messages, botName, emptyText) {
+  const box = h('div', {
+    style: {
+      display: 'flex', flexDirection: 'column', gap: '10px', padding: '14px',
+      background: 'var(--field)', border: '1.5px solid var(--line)', borderRadius: '16px',
+      minHeight: '160px', maxHeight: '420px', overflowY: 'auto',
+    },
+  });
+  const draw = (msgs, pending) => {
+    clear(box);
+    if (!msgs.length && !pending) {
+      box.append(h('div', { class: 'muted', style: { fontSize: '13px', padding: '18px', textAlign: 'center' } }, emptyText));
+      return;
+    }
+    for (const m of msgs) box.append(chatBubble(m, botName));
+    if (pending) {
+      box.append(h('div', { class: 'muted', style: { fontSize: '12.5px', padding: '4px 6px' } }, t('Asisten sedang mengetik…')));
+    }
+    box.scrollTop = box.scrollHeight;
+  };
+  draw(messages, false);
+  return { box, draw };
+}
+
 function bot(el, ctx, admin) {
   if (!admin) { el.append(empty(t('Hanya admin'), t('Pengaturan bot hanya untuk admin.'))); return; }
   let config = null;
+  let selectedChat = null;
+  let threads = [];
   const wrap = h('div', { class: 'stack', style: { gap: '20px' }, dataset: { tour: 'notify-bot' } });
   el.append(wrap);
 
   const draw = () => {
     const b = config.bot || { templates: {} };
+    const ai = Object.assign({}, config.botAIDefaults || {}, b.ai || {});
     const enabled = h('input', { type: 'checkbox', checked: b.enabled !== false });
     const allow = h('textarea', { class: 'field', style: { minHeight: '70px' }, spellcheck: 'false', placeholder: '6281234567890, 62812...' });
     allow.value = (b.allow || []).join(', ');
-    const greet = h('textarea', { class: 'field', style: { minHeight: '90px' } });
+
+    const mode = h('select', { class: 'field' },
+      h('option', { value: 'natural' }, t('Natural — AI menjawab semua pesan (disarankan)')),
+      h('option', { value: 'hybrid' }, t('Hibrida — perintah kata kunci cepat, sisanya AI')),
+      h('option', { value: 'template' }, t('Template saja — tanpa AI')));
+    mode.value = ai.mode || 'natural';
+
+    const modelInput = h('input', { class: 'field', value: ai.model || '', placeholder: t('Kosongkan = ikuti model router'), spellcheck: 'false' });
+    modelInput.setAttribute('list', 'bot-model-list');
+    const modelList = h('datalist', { id: 'bot-model-list' });
+    api('/api/router/models').then((m) => {
+      const cur = m.current || '';
+      modelInput.placeholder = cur ? t('Kosongkan = ikuti model router') + ' (' + cur + ')' : t('Kosongkan = ikuti model router');
+      for (const p of (m.providers || [])) {
+        for (const id of (p.models || [])) modelList.append(h('option', { value: id }));
+      }
+    }).catch(() => {});
+
+    const aiName = h('input', { class: 'field', value: ai.name || '' });
+    const temp = h('input', { class: 'field', type: 'number', step: '0.1', min: '0.1', max: '1.5', value: ai.temperature ?? 0.6 });
+    const maxWords = h('input', { class: 'field', type: 'number', min: '20', max: '600', value: ai.maxWords ?? 120 });
+    const history = h('input', { class: 'field', type: 'number', min: '0', max: '40', value: ai.historyTurns ?? 12 });
+    const delay = h('input', { class: 'field', type: 'number', min: '0', max: '5000', step: '100', value: ai.typingDelayMs ?? 500 });
+    const persona = h('textarea', { class: 'field', style: { minHeight: '170px' } });
+    persona.value = ai.persona || '';
+    const knowledge = h('textarea', { class: 'field', style: { minHeight: '120px' } });
+    knowledge.value = ai.knowledge || '';
+
+    const greet = h('textarea', { class: 'field', style: { minHeight: '80px' } });
     greet.value = (b.templates && b.templates.greeting) || '';
-    const help = h('textarea', { class: 'field', style: { minHeight: '120px' } });
+    const help = h('textarea', { class: 'field', style: { minHeight: '110px' } });
     help.value = (b.templates && b.templates.help) || '';
-    const unknown = h('textarea', { class: 'field', style: { minHeight: '100px' } });
+    const unknown = h('textarea', { class: 'field', style: { minHeight: '90px' } });
     unknown.value = (b.templates && b.templates.unknown) || '';
-    const forward = h('textarea', { class: 'field', style: { minHeight: '100px' } });
+    const forward = h('textarea', { class: 'field', style: { minHeight: '90px' } });
     forward.value = (b.templates && b.templates.forward) || '';
+
     const save = btn(t('Simpan pengaturan bot'), { kind: 'primary', icon: 'check', onclick: async () => {
       save.disabled = true;
       try {
         const payload = {
           enabled: enabled.checked,
           allow: allow.value.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean),
+          ai: {
+            mode: mode.value,
+            model: modelInput.value.trim(),
+            temperature: +temp.value,
+            maxWords: +maxWords.value,
+            historyTurns: +history.value,
+            typingDelayMs: +delay.value,
+            name: aiName.value.trim(),
+            persona: persona.value,
+            knowledge: knowledge.value,
+          },
           templates: { greeting: greet.value, help: help.value, unknown: unknown.value, forward: forward.value },
         };
         await api('/api/notify/bot', { method: 'POST', body: payload });
@@ -674,42 +760,177 @@ function bot(el, ctx, admin) {
       greet.value = d.greeting || ''; help.value = d.help || ''; unknown.value = d.unknown || ''; forward.value = d.forward || '';
       toast(t('Template dikembalikan ke bawaan (belum disimpan).'));
     } });
+
+    // ---------- Interactive test chat ----------
+    let testMsgs = Array.isArray(config.botTestChat) ? config.botTestChat.slice() : [];
+    const botLabel = aiName.value.trim() || t('Asisten');
+    const testStream = chatStream(testMsgs, botLabel, t('Belum ada percakapan uji. Tulis pesan untuk mencoba asisten.'));
+    const testInput = h('textarea', { class: 'field', style: { minHeight: '54px' }, placeholder: t('Tulis pesan uji… (Enter untuk kirim)') });
+    const testSend = btn(t('Kirim'), { kind: 'primary', icon: 'play', onclick: null });
+    let testBusy = false;
+    const sendTest = async () => {
+      const text = testInput.value.trim();
+      if (!text || testBusy) return;
+      testBusy = true;
+      testSend.disabled = true;
+      testInput.value = '';
+      testMsgs.push({ ts: Math.floor(Date.now() / 1000), role: 'user', name: t('Kamu (uji)'), text });
+      testStream.draw(testMsgs, true);
+      try {
+        const res = await api('/api/notify/bot/chat', { method: 'POST', body: { text } });
+        testMsgs.push({ ts: Math.floor(Date.now() / 1000), role: 'assistant', name: botLabel, text: res.reply, source: res.source, model: res.model });
+        if (res.aiError) toast(res.aiError, 'error');
+      } catch (e) {
+        fail(e);
+        testMsgs.push({ ts: Math.floor(Date.now() / 1000), role: 'assistant', name: botLabel, text: t('(gagal: ') + e.message + ')' });
+      } finally {
+        testBusy = false;
+        testSend.disabled = false;
+        testStream.draw(testMsgs, false);
+      }
+    };
+    testSend.onclick = sendTest;
+    testInput.onkeydown = (ev) => {
+      if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); sendTest(); }
+    };
+    const testReset = btn(t('Reset uji coba'), { icon: 'trash', onclick: async () => {
+      try {
+        await api('/api/notify/bot/chat/clear', { method: 'POST', body: { chat: '__test__' } });
+        testMsgs = [];
+        testStream.draw(testMsgs, false);
+      } catch (e) { fail(e); }
+    } });
+
+    // ---------- Conversation history (sender & receiver) ----------
+    const threadsCard = h('div', { class: 'card stack', style: { gap: '14px' } });
+    const drawThreads = () => {
+      clear(threadsCard);
+      const clearAll = btn(t('Kosongkan semua riwayat'), { icon: 'trash', onclick: async () => {
+        if (!await confirmDialog({ title: t('Kosongkan semua riwayat percakapan bot?'), text: t('Semua pesan tersimpan akan dihapus.'), ok: t('Kosongkan'), danger: true })) return;
+        try {
+          await api('/api/notify/bot/chat/clear', { method: 'POST', body: { chat: '*' } });
+          threads = [];
+          selectedChat = null;
+          drawThreads();
+          toast(t('Riwayat percakapan dikosongkan.'));
+        } catch (e) { fail(e); }
+      } });
+      threadsCard.append(
+        h('div', { class: 'cardhead' },
+          h('h2', null, t('Riwayat percakapan')),
+          h('span', { class: 'muted', style: { fontSize: '12.5px' } }, t('{n} percakapan tersimpan', { n: threads.length })),
+          clearAll),
+        !threads.length
+          ? empty(t('Belum ada riwayat percakapan'), t('Pesan masuk dan balasan bot dari nomor yang diizinkan akan tersimpan dan tampil di sini.'))
+          : h('div', { class: 'grid g2', style: { alignItems: 'start' } },
+            h('div', { class: 'stack', style: { gap: '8px', maxHeight: '440px', overflowY: 'auto' } },
+              threads.map((th) => {
+                const active = selectedChat === th.chat;
+                return h('button', {
+                  type: 'button',
+                  class: 'btn sm',
+                  style: { justifyContent: 'flex-start', textAlign: 'left', width: '100%', borderColor: active ? 'var(--accent)' : undefined },
+                  onclick: () => { selectedChat = th.chat; drawThreads(); },
+                },
+                h('div', { style: { display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 } },
+                  h('b', null, th.name || '+' + th.chat),
+                  h('span', { class: 'faint', style: { fontSize: '11.5px' } }, '+' + th.chat, ' · ', t('{n} pesan', { n: th.count }), ' · ', ago(th.lastTs * 1000))));
+              })),
+            (() => {
+              const th = threads.find((x) => x.chat === selectedChat) || threads[0];
+              if (!th) return h('div');
+              selectedChat = th.chat;
+              const stream = chatStream(th.messages, botLabel, t('Belum ada pesan.'));
+              const clearOne = btn(t('Kosongkan chat ini'), { icon: 'trash', sm: true, onclick: async () => {
+                try {
+                  await api('/api/notify/bot/chat/clear', { method: 'POST', body: { chat: th.chat } });
+                  await loadThreads();
+                } catch (e) { fail(e); }
+              } });
+              return h('div', { class: 'stack', style: { gap: '10px', minWidth: 0 } },
+                h('div', { class: 'row wrap', style: { gap: '8px', alignItems: 'center' } },
+                  h('b', null, th.name || '+' + th.chat),
+                  h('span', { class: 'mono muted', style: { fontSize: '12px' } }, '+' + th.chat),
+                  h('span', { class: 'grow' }),
+                  clearOne),
+                stream.box);
+            })()));
+    };
+    const loadThreads = async () => {
+      try {
+        const d = await api('/api/notify/bot/chats');
+        threads = d.threads || [];
+      } catch (e) { threads = []; }
+      drawThreads();
+    };
+
     const logRows = (config.botLog || []).map((l) => h('tr', null,
       h('td', { class: 'nowrap muted' }, unixTime(l.ts)),
       h('td', { class: 'mono' }, l.chat, l.name && h('div', { class: 'faint', style: { fontSize: '11.5px' } }, l.name)),
       h('td', null, h('div', null, clip(l.in, 120)), l.out && h('div', { class: 'muted', style: { fontSize: '12px', marginTop: '2px' } }, '→ ' + clip(l.out, 180))),
-      h('td', { class: 'nowrap' }, h('span', { class: 'badge ' + (l.ok ? 'ok' : 'bad') }, l.ok ? t('terkirim') : t('gagal')), l.error && h('div', { class: 'faint', style: { fontSize: '11.5px' } }, clip(l.error, 80)))));
+      h('td', { class: 'nowrap' }, h('span', { class: 'badge ' + (l.ok ? 'ok' : 'bad') }, l.ok ? t('terkirim') : t('gagal')),
+        l.source && h('div', { class: 'faint', style: { fontSize: '11.5px' } }, [l.source, l.model].filter(Boolean).join(' · ')),
+        l.error && h('div', { class: 'faint', style: { fontSize: '11.5px', color: 'var(--bad)' } }, clip(l.error, 100)))));
+
     clear(wrap,
-      section(t('Asisten WhatsApp'), t('Bot membalas pesan chat pribadi ke nomor di daftar izin. Pesan masuk dikirim wa-go lewat webhook bertanda tangan HMAC ke panel.'),
+      section(t('Asisten WhatsApp'), t('Bot membalas chat pribadi ke nomor di daftar izin. Nomor privasi WhatsApp (@lid) otomatis dipetakan ke nomor telepon aslinya sebelum dicek.'),
         h('label', { class: 'check' }, enabled, t('Aktifkan bot asisten')),
         h('label', { class: 'lbl' }, t('Nomor yang diizinkan'), allow, h('span', { class: 'hint' }, t('Pisahkan dengan koma atau baris baru. Kosongkan berarti bot tidak membalas siapa pun.'))),
-        h('div', { class: 'card', style: { background: 'var(--card2)', padding: '16px 18px', borderRadius: '20px' } },
-          h('div', { class: 'eyebrow muted', style: { marginBottom: '8px' } }, t('Perintah yang dikenali')),
-          h('div', { class: 'muted', style: { fontSize: '13px', lineHeight: 1.8 } },
-            h('div', null, '• ', h('b', null, 'status'), ' / ', h('b', null, 'ringkasan'), ' — kondisi ringkas CPU, RAM, disk, container, uptime'),
-            h('div', null, '• ', h('b', null, 'monitoring'), ' / ', h('b', null, 'ram'), ' / ', h('b', null, 'cpu'), ' / ', h('b', null, 'disk'), ' — Source Monitoring lengkap + puncak 24 jam'),
-            h('div', null, '• ', h('b', null, 'docker'), ' [nama] — daftar container atau detail satu container'),
-            h('div', null, '• ', h('b', null, 'backup'), ' — progres & ringkasan backup'),
-            h('div', null, '• ', h('b', null, 'terminal'), ' / ', h('b', null, 'progres'), ' — sesi terminal yang sedang berjalan'),
-            h('div', null, '• ', h('b', null, 'claude'), ' / ', h('b', null, 'ringkasan claude'), ' — ringkasan terakhir Claude Code'),
-            h('div', null, '• ', h('b', null, 'notifikasi'), ' — status gateway & pengiriman'),
-            h('div', null, '• ', h('b', null, 'menu'), ' / ', h('b', null, 'bantuan'), ' — menu bernomor 1–7'),
-            h('div', { style: { marginTop: '6px' } }, '• ', h('b', null, '!teks'), ' — kirim pesan langsung ke terminal (otomatis Claude Code terbaru); ', h('b', null, '!#2 teks'), ' untuk sesi nomor 2; ', h('b', null, '!baru claude'), ' / ', h('b', null, '!baru shell'), ' membuat sesi terminal baru')))),
-      section(t('Template balasan bot'), t('Isian: {server}, {daftar} (daftar menu), {waktu}. Template pesan diteruskan memakai {server}, {jenis}, {judul}, {pesan}, {waktu}.'),
+        h('div', { class: 'form cols' },
+          h('label', { class: 'lbl' }, t('Mode jawaban'), mode),
+          h('label', { class: 'lbl' }, t('Nama asisten'), aiName)),
+        h('div', { class: 'notice info' },
+          h('b', null, t('Kendali terminal tetap eksplisit: ')),
+          t('pesan berawalan '), h('b', null, '!'), t(' dikirim langsung ke terminal (contoh '),
+          h('b', null, '!lanjutkan pekerjaan'), t(', '), h('b', null, '!#2 teks'), t(', '),
+          h('b', null, '!baru claude'), t(' / '), h('b', null, '!baru shell'), t('). Selain itu semua pesan dijawab natural oleh asisten.')),
+        h('div', null, save)),
+
+      section(t('Model AI & percakapan'), t('Asisten memakai AI Router (OmniRoute) dengan API key yang sama seperti Claude Code. Kosongkan model untuk mengikuti model router aktif.'),
+        h('label', { class: 'lbl' }, t('Model AI'), modelInput, modelList,
+          h('span', { class: 'hint' }, t('Ketik untuk mencari, atau pilih dari daftar model yang aktif di router.'))),
+        h('div', { class: 'form cols' },
+          h('label', { class: 'lbl' }, t('Temperature (0.1–1.5)'), temp),
+          h('label', { class: 'lbl' }, t('Maks. kata per balasan'), maxWords),
+          h('label', { class: 'lbl' }, t('Ingat N pesan terakhir'), history),
+          h('label', { class: 'lbl' }, t('Jeda mengetik (ms)'), delay)),
+        h('p', { class: 'muted', style: { margin: 0, fontSize: '12.5px' } },
+          t('Jeda mengetik menampilkan indikator "sedang mengetik" dan menunda balasan sebentar agar terasa natural (0 = mati). Siaran data VPS terkini otomatis disertakan ke model.')),
+        h('div', null, save)),
+
+      section(t('Kepribadian & pengetahuan'), t('Atur gaya bahasa dan informasi khusus yang selalu diketahui asisten. Perubahan berlaku setelah disimpan.'),
+        h('label', { class: 'lbl' }, t('Kepribadian / instruksi sistem'), persona,
+          h('span', { class: 'hint' }, t('Gaya bicara, bahasa, panjang jawaban, aturan khusus. Data VPS terkini ditambahkan otomatis oleh sistem.'))),
+        h('label', { class: 'lbl' }, t('Pengetahuan tambahan'), knowledge,
+          h('span', { class: 'hint' }, t('Misalnya nama pemilik, proyek penting, kontak, aturan operasional, atau FAQ yang perlu dijawab asisten.'))),
+        h('div', null, save)),
+
+      section(t('Uji coba percakapan'), t('Coba langsung dari dashboard tanpa mengirim WhatsApp. Percakapan uji ikut memakai riwayat dan konfigurasi yang sudah disimpan.'),
+        testStream.box,
+        h('div', { class: 'row', style: { gap: '8px', alignItems: 'flex-end' } }, h('div', { class: 'grow' }, testInput), testSend, testReset)),
+
+      threadsCard,
+
+      h('details', { class: 'card stack', style: { gap: '12px' } },
+        h('summary', { style: { cursor: 'pointer', fontWeight: 600 } }, t('Template cadangan & perintah (dipakai saat mode template/hibrida atau bila AI gagal)')),
+        h('div'),
         h('label', { class: 'lbl' }, t('Sapaan'), greet),
         h('label', { class: 'lbl' }, t('Menu / bantuan'), help),
         h('label', { class: 'lbl' }, t('Tidak dipahami'), unknown),
-        h('label', { class: 'lbl' }, t('Konfirmasi pesan diteruskan ke terminal'), forward,
-          h('span', { class: 'hint' }, t('Ditampilkan ke pengirim setelah pesan berawalan ! berhasil diketik ke terminal.'))),
-        h('div', { class: 'row wrap' }, save, reset)),
+        h('label', { class: 'lbl' }, t('Konfirmasi pesan diteruskan ke terminal'), forward),
+        h('div', { class: 'row wrap' }, reset, save)),
+
       h('div', { class: 'card flat' },
-        h('div', { class: 'cardhead' }, h('h2', null, t('Riwayat chat bot')), h('span', { class: 'muted', style: { fontSize: '12.5px' } }, t('{n} percakapan terakhir', { n: (config.botLog || []).length }))),
+        h('div', { class: 'cardhead' }, h('h2', null, t('Log aktivitas bot')), h('span', { class: 'muted', style: { fontSize: '12.5px' } }, t('{n} aktivitas terakhir', { n: (config.botLog || []).length }))),
         (config.botLog || []).length
           ? h('div', { class: 'tablewrap' }, h('table', { class: 't' },
             h('thead', null, h('tr', null, h('th', null, t('Waktu')), h('th', null, t('Nomor')), h('th', null, t('Pesan')), h('th', null, t('Status')))),
             h('tbody', null, logRows)))
           : empty(t('Belum ada chat masuk'), t('Chat dari nomor yang diizinkan akan tercatat di sini.'))));
+    drawThreads();
+    loadThreads();
   };
+
   const load = async () => {
     try { config = await api('/api/notify/config'); draw(); } catch (e) { clear(wrap, h('p', { class: 'bad' }, e.message)); }
   };

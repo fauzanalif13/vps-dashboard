@@ -50,10 +50,32 @@ type BotTemplates struct {
 	Forward  string `json:"forward"`
 }
 
+type BotAIConfig struct {
+	Mode          string  `json:"mode"` // natural | hybrid | template
+	Model         string  `json:"model"`
+	Temperature   float64 `json:"temperature"`
+	MaxWords      int     `json:"maxWords"`
+	HistoryTurns  int     `json:"historyTurns"`
+	TypingDelayMs int     `json:"typingDelayMs"`
+	Name          string  `json:"name"`
+	Persona       string  `json:"persona"`
+	Knowledge     string  `json:"knowledge"`
+}
+
 type BotConfig struct {
 	Enabled   bool         `json:"enabled"`
 	Allow     []string     `json:"allow"`
+	AI        BotAIConfig  `json:"ai"`
 	Templates BotTemplates `json:"templates"`
+}
+
+type BotChatMessage struct {
+	TS     int64  `json:"ts"`
+	Role   string `json:"role"` // user | assistant
+	Name   string `json:"name,omitempty"`
+	Text   string `json:"text"`
+	Source string `json:"source,omitempty"`
+	Model  string `json:"model,omitempty"`
 }
 
 type Delivery struct {
@@ -85,20 +107,23 @@ type BotLogEntry struct {
 	In     string `json:"in"`
 	Out    string `json:"out,omitempty"`
 	Intent string `json:"intent"`
+	Source string `json:"source,omitempty"`
+	Model  string `json:"model,omitempty"`
 	OK     bool   `json:"ok"`
 	Error  string `json:"error,omitempty"`
 }
 
 type NotifyConfig struct {
-	Settings    NotifySettings    `json:"settings"`
-	Categories  []NotifyCategory  `json:"categories"`
-	Recipients  []NotifyRecipient `json:"recipients"`
-	Bot         BotConfig         `json:"bot"`
-	CursorAgent int64             `json:"cursorAgent"`
-	CursorHost  int64             `json:"cursorHost"`
-	AlertAt     map[string]int64  `json:"alertAt,omitempty"`
-	Log         []NotifyLogEntry  `json:"log"`
-	BotLog      []BotLogEntry     `json:"botLog"`
+	Settings    NotifySettings              `json:"settings"`
+	Categories  []NotifyCategory            `json:"categories"`
+	Recipients  []NotifyRecipient           `json:"recipients"`
+	Bot         BotConfig                   `json:"bot"`
+	CursorAgent int64                       `json:"cursorAgent"`
+	CursorHost  int64                       `json:"cursorHost"`
+	AlertAt     map[string]int64            `json:"alertAt,omitempty"`
+	Log         []NotifyLogEntry            `json:"log"`
+	BotLog      []BotLogEntry               `json:"botLog"`
+	BotChats    map[string][]BotChatMessage `json:"botChats,omitempty"`
 }
 
 type categorySample struct {
@@ -180,6 +205,22 @@ var customCategorySample = categorySample{
 	Data: map[string]string{"judul": "Contoh kegiatan", "detail": "Detail kegiatan yang bisa diatur."},
 }
 
+var defaultBotAI = BotAIConfig{
+	Mode:          "natural",
+	Model:         "",
+	Temperature:   0.6,
+	MaxWords:      120,
+	HistoryTurns:  12,
+	TypingDelayMs: 500,
+	Name:          "Asisten VPS",
+	Persona: "Kamu asisten pribadi VPS lewat WhatsApp. Bicara santai, hangat, dan wajar seperti manusia, bukan seperti bot atau menu. " +
+		"Ikuti bahasa yang dipakai lawan bicara (Indonesia santai atau Inggris). Jawab ringkas dan langsung ke inti, kecuali diminta detail. " +
+		"Hindari daftar bernomor panjang; tulis seperti chat biasa dan boleh sesekali pakai emoji. " +
+		"Jangan menyebut dirimu AI atau model bahasa. Kalau tidak tahu, bilang terus terang. " +
+		"Kamu hanya bisa memberi informasi dan saran; jangan mengaku sudah mengubah atau menjalankan sesuatu di server.",
+	Knowledge: "",
+}
+
 var defaultBotTemplates = BotTemplates{
 	Greeting: "Halo! Saya asisten VPS *{server}*. Saya bisa memberi info status server, monitoring, container, backup, terminal, dan notifikasi.\n\nKetik *menu* untuk melihat daftar perintah.",
 	Help:     "*Asisten VPS {server}*\n\n{daftar}\n\nBalas dengan angka atau kata kuncinya, misalnya *monitoring* atau *backup*.",
@@ -198,7 +239,8 @@ func defaultNotifyConfig(botAllow []string) NotifyConfig {
 		Settings:    NotifySettings{Enabled: true, QuietEnabled: false, QuietStart: "21:00", QuietEnd: "06:00", Timezone: "Asia/Jakarta", DiskPercent: 85, MemPercent: 90, AlertRepeatHours: 6},
 		Categories:  cats,
 		Recipients:  []NotifyRecipient{},
-		Bot:         BotConfig{Enabled: true, Allow: allow, Templates: defaultBotTemplates},
+		Bot:         BotConfig{Enabled: true, Allow: allow, AI: defaultBotAI, Templates: defaultBotTemplates},
+		BotChats:    map[string][]BotChatMessage{},
 		CursorAgent: -1, CursorHost: -1, AlertAt: map[string]int64{},
 		Log: []NotifyLogEntry{}, BotLog: []BotLogEntry{},
 	}

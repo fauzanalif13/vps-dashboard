@@ -95,3 +95,52 @@ func TestNotifyStoreDefaultsAndCRUD(t *testing.T) {
 		t.Fatal("unexpected path")
 	}
 }
+
+func TestBotAIStoreAndChats(t *testing.T) {
+	dir := t.TempDir()
+	st, err := openNotifyStore(dir, []string{"6281234567890"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bot := st.botConfig()
+	if bot.AI.Mode != "natural" || bot.AI.Model != "" || bot.AI.MaxWords == 0 {
+		t.Fatalf("default AI = %+v", bot.AI)
+	}
+	bot.AI = BotAIConfig{Mode: "natural", Model: "deepseek/deepseek-flash", Temperature: 0.5, MaxWords: 90, HistoryTurns: 8, TypingDelayMs: 300, Name: "Asisten", Persona: "Santai", Knowledge: "Server milik Fauzan."}
+	if _, err := st.saveBot(bot); err != nil {
+		t.Fatal(err)
+	}
+	if got := st.botConfig().AI; got.Model != "deepseek/deepseek-flash" || got.MaxWords != 90 {
+		t.Fatalf("saved AI = %+v", got)
+	}
+	bad := bot
+	bad.AI.Temperature = 9
+	if _, err := st.saveBot(bad); err == nil {
+		t.Fatal("temperature out of range accepted")
+	}
+	bad = bot
+	bad.AI.Model = "bad model"
+	if _, err := st.saveBot(bad); err == nil {
+		t.Fatal("invalid model accepted")
+	}
+	for i := 0; i < 60; i++ {
+		st.appendBotTurn("6281234567890",
+			BotChatMessage{TS: int64(1000 + i), Role: "user", Name: "Saya", Text: "halo"},
+			BotChatMessage{TS: int64(1000 + i), Role: "assistant", Name: "Asisten", Text: "hai"})
+	}
+	if msgs := st.botChat("6281234567890"); len(msgs) != botChatKeep {
+		t.Fatalf("chat kept = %d, want %d", len(msgs), botChatKeep)
+	}
+	st.appendBotTurn("__test__", BotChatMessage{Role: "user", Text: "uji"})
+	if got := st.botChat("__test__"); len(got) != 1 || got[0].Role != "user" {
+		t.Fatalf("test chat = %+v", got)
+	}
+	st.clearBotChat("6281234567890")
+	if got := st.botChat("6281234567890"); len(got) != 0 {
+		t.Fatalf("chat not cleared: %d", len(got))
+	}
+	st.clearBotChat("*")
+	if len(st.botChat("__test__")) != 0 {
+		t.Fatal("clear all left messages")
+	}
+}

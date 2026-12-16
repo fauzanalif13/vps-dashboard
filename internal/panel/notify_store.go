@@ -145,6 +145,10 @@ func (s *notifyStore) normalizeLocked() {
 	if st.Bot.Allow == nil {
 		st.Bot.Allow = []string{}
 	}
+	normalizeBotAI(&st.Bot.AI)
+	if st.BotChats == nil {
+		st.BotChats = map[string][]BotChatMessage{}
+	}
 	if st.AlertAt == nil {
 		st.AlertAt = map[string]int64{}
 	}
@@ -387,6 +391,135 @@ func (s *notifyStore) pendingLogs() []NotifyLogEntry {
 		}
 	}
 	return out
+}
+
+var botModelRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$`)
+
+// normalizeBotAI fills defaults (legacy configs had no AI block) and clamps
+// values so a bad edit can never break replies.
+func normalizeBotAI(a *BotAIConfig) {
+	def := defaultBotAI
+	if strings.TrimSpace(a.Mode) == "" {
+		*a = def
+		return
+	}
+	switch a.Mode {
+	case "natural", "hybrid", "template":
+	default:
+		a.Mode = def.Mode
+	}
+	if a.Temperature <= 0 || a.Temperature > 1.5 {
+		a.Temperature = def.Temperature
+	}
+	if a.MaxWords < 20 || a.MaxWords > 600 {
+		a.MaxWords = def.MaxWords
+	}
+	if a.HistoryTurns < 0 || a.HistoryTurns > 40 {
+		a.HistoryTurns = def.HistoryTurns
+	}
+	if a.TypingDelayMs < 0 || a.TypingDelayMs > 5000 {
+		a.TypingDelayMs = def.TypingDelayMs
+	}
+	a.Name = strings.TrimSpace(a.Name)
+	if a.Name == "" {
+		a.Name = def.Name
+	}
+	if len([]rune(a.Name)) > 80 {
+		a.Name = string([]rune(a.Name)[:80])
+	}
+	if strings.TrimSpace(a.Persona) == "" {
+		a.Persona = def.Persona
+	}
+	if len([]rune(a.Persona)) > 8000 {
+		a.Persona = string([]rune(a.Persona)[:8000])
+	}
+	if len([]rune(a.Knowledge)) > 12000 {
+		a.Knowledge = string([]rune(a.Knowledge)[:12000])
+	}
+	a.Model = strings.TrimSpace(a.Model)
+}
+
+const botChatKeep = 40
+const botChatMaxChats = 100
+
+func cloneBotMessage(m BotChatMessage) BotChatMessage { return m }
+
+func (s *notifyStore) botChat(chat string) []BotChatMessage {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	src := s.cfg.BotChats[chat]
+	out := make([]BotChatMessage, len(src))
+	for i, m := range src {
+		out[i] = cloneBotMessage(m)
+	}
+	return out
+}
+
+func (s *notifyStore) botChats() map[string][]BotChatMessage {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make(map[string][]BotChatMessage, len(s.cfg.BotChats))
+	for k, v := range s.cfg.BotChats {
+		cp := make([]BotChatMessage, len(v))
+		copy(cp, v)
+		out[k] = cp
+	}
+	return out
+}
+
+func (s *notifyStore) appendBotTurn(chat string, msgs ...BotChatMessage) {
+	if chat == "" || len(msgs) == 0 {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cfg.BotChats == nil {
+		s.cfg.BotChats = map[string][]BotChatMessage{}
+	}
+	for _, m := range msgs {
+		if m.TS == 0 {
+			m.TS = time.Now().Unix()
+		}
+		if m.Role != "assistant" {
+			m.Role = "user"
+		}
+		m.Text = clipRunes(m.Text, 4000)
+		s.cfg.BotChats[chat] = append(s.cfg.BotChats[chat], m)
+	}
+	if len(s.cfg.BotChats[chat]) > botChatKeep {
+		s.cfg.BotChats[chat] = append([]BotChatMessage(nil), s.cfg.BotChats[chat][len(s.cfg.BotChats[chat])-botChatKeep:]...)
+	}
+	// Bound the number of stored conversations; evict the least recently active.
+	if len(s.cfg.BotChats) > botChatMaxChats {
+		oldestKey, oldestTS := "", int64(0)
+		for k, v := range s.cfg.BotChats {
+			if k == "__test__" {
+				continue
+			}
+			var ts int64
+			if len(v) > 0 {
+				ts = v[len(v)-1].TS
+			}
+			if oldestKey == "" || ts < oldestTS {
+				oldestKey, oldestTS = k, ts
+			}
+		}
+		if oldestKey != "" {
+			delete(s.cfg.BotChats, oldestKey)
+		}
+	}
+	_ = s.saveLocked()
+}
+
+func (s *notifyStore) clearBotChat(chat string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if chat == "*" {
+		s.cfg.BotChats = map[string][]BotChatMessage{}
+	} else if chat != "" {
+		delete(s.cfg.BotChats, chat)
+	}
+	_ = s.saveLocked()
 }
 
 func (s *notifyStore) appendBotLog(e BotLogEntry) {
@@ -648,6 +781,41 @@ func (s *notifyStore) deleteRecipient(id string) error {
 
 func (s *notifyStore) saveBot(b BotConfig) (BotConfig, error) {
 	b.Allow = normalizeAllow(b.Allow)
+	if strings.TrimSpace(b.AI.Mode) == "" {
+		b.AI = defaultBotAI
+	}
+	switch b.AI.Mode {
+	case "natural", "hybrid", "template":
+	default:
+		return BotConfig{}, errors.New("mode jawaban bot tidak dikenal")
+	}
+	b.AI.Model = strings.TrimSpace(b.AI.Model)
+	if b.AI.Model != "" && !botModelRe.MatchString(b.AI.Model) {
+		return BotConfig{}, errors.New("nama model AI tidak valid")
+	}
+	if b.AI.Temperature <= 0 || b.AI.Temperature > 1.5 {
+		return BotConfig{}, errors.New("temperature harus antara 0.1 dan 1.5")
+	}
+	if b.AI.MaxWords < 20 || b.AI.MaxWords > 600 {
+		return BotConfig{}, errors.New("batas kata harus 20–600")
+	}
+	if b.AI.HistoryTurns < 0 || b.AI.HistoryTurns > 40 {
+		return BotConfig{}, errors.New("riwayat percakapan harus 0–40 pesan")
+	}
+	if b.AI.TypingDelayMs < 0 || b.AI.TypingDelayMs > 5000 {
+		return BotConfig{}, errors.New("jeda mengetik harus 0–5000 ms")
+	}
+	b.AI.Name = strings.TrimSpace(b.AI.Name)
+	if len([]rune(b.AI.Name)) > 80 {
+		return BotConfig{}, errors.New("nama asisten maks. 80 karakter")
+	}
+	if len([]rune(b.AI.Persona)) > 8000 {
+		return BotConfig{}, errors.New("kepribadian maks. 8000 karakter")
+	}
+	if len([]rune(b.AI.Knowledge)) > 12000 {
+		return BotConfig{}, errors.New("pengetahuan tambahan maks. 12000 karakter")
+	}
+	normalizeBotAI(&b.AI)
 	if strings.TrimSpace(b.Templates.Greeting) == "" {
 		b.Templates.Greeting = defaultBotTemplates.Greeting
 	}

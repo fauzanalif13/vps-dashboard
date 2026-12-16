@@ -159,6 +159,10 @@ type notifyService struct {
 	ensuring bool
 	ensureAt time.Time
 	ensureMu sync.Mutex
+
+	snapMu   sync.Mutex
+	snapAt   time.Time
+	snapText string
 }
 
 func newNotifyService(s *Server, store *notifyStore) *notifyService {

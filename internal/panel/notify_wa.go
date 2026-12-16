@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -336,6 +337,32 @@ func (w *waGoClient) ensureSession(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// resolveLID turns a WhatsApp LID (privacy sender id, "@lid") into the real
+// phone number using the gateway's LID map. Empty when no mapping exists.
+func (w *waGoClient) resolveLID(ctx context.Context, lidDigits string) string {
+	if !w.configured() || lidDigits == "" {
+		return ""
+	}
+	var out struct {
+		PN *string `json:"pn"`
+	}
+	path := "/api/" + url.PathEscape(w.session) + "/lids/" + url.PathEscape(lidDigits)
+	if err := w.do(ctx, http.MethodGet, path, nil, &out, 6*time.Second); err != nil || out.PN == nil {
+		return ""
+	}
+	return normalizePhoneDigits(*out.PN)
+}
+
+// setPresence shows "typing…" (or clears it) in the recipient's chat. Best
+// effort: errors are ignored by callers.
+func (w *waGoClient) setPresence(ctx context.Context, chatID, presence string) error {
+	if !w.configured() || chatID == "" {
+		return errors.New("gateway WhatsApp belum dikonfigurasi")
+	}
+	body := map[string]string{"chatId": chatID, "presence": presence}
+	return w.do(ctx, http.MethodPost, "/api/"+url.PathEscape(w.session)+"/presence", body, nil, 4*time.Second)
 }
 
 func (w *waGoClient) sendText(ctx context.Context, chatID, text string) error {
