@@ -1,4 +1,4 @@
-# VPS Dashboard
+# VPS Dashboard GOzan
 
 Dashboard mandiri untuk mengelola **file, container Docker, database Postgres, backup, terminal, Claude Code, dan notifikasi WhatsApp** di VPS yang sudah berjalan. Arsitekturnya mengikuti [Josjis](https://github.com/mroyyan/josjis): panel web tanpa hak istimewa + agent dengan daftar aksi tertutup.
 
