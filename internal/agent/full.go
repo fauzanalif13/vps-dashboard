@@ -147,7 +147,45 @@ func pathUnder(base, target string) (string, bool, error) {
 }
 
 // writeFullArchive streams a complete full backup into w.
-func (a *Agent) writeFullArchive(ctx context.Context, root *os.Root, m fullManifest, w io.Writer) error {
+func (a *Agent) writeFullArchive(ctx context.Context, root *os.Root, m fullManifest, w io.Writer, upd *progressUpdater, gate *pauseGate) error {
+	cfg := a.cfg.get()
+	items := len(m.Databases) + len(m.Roots)
+	var total int64
+	for _, db := range m.Databases {
+		if gate != nil {
+			if err := gate.wait(ctx); err != nil {
+				return err
+			}
+		}
+		if sz, err := a.pgDatabaseSize(ctx, db.Server, db.Database); err == nil {
+			total += sz
+		}
+	}
+	for _, r := range m.Roots {
+		if gate != nil {
+			if err := gate.wait(ctx); err != nil {
+				return err
+			}
+		}
+		src, _, err := a.openRoot(r.ID, false)
+		if err != nil {
+			return fmt.Errorf("folder %s: %w", r.Name, err)
+		}
+		skip := ""
+		if rel, inside, _ := pathUnder(r.Path, cfg.BackupDir); inside && rel != "." {
+			skip = rel
+		}
+		sz, _, err := treeSizeSkip(ctx, src, skip, gate)
+		_ = src.Close()
+		if err != nil {
+			return fmt.Errorf("folder %s: %w", r.Name, err)
+		}
+		total += sz
+	}
+	upd.startPlan(items, total)
+	if gate != nil {
+		w = &pauseWriter{w: w, g: gate, ctx: ctx}
+	}
 	gz := gzip.NewWriter(w)
 	tw := tar.NewWriter(gz)
 	fail := func(err error) error {
@@ -163,6 +201,7 @@ func (a *Agent) writeFullArchive(ctx context.Context, root *os.Root, m fullManif
 	if err := writeTarBytes(tw, fullManifestName, 0o600, man, now); err != nil {
 		return fail(err)
 	}
+	item := 0
 	// Databases first: the Restore page can then stream the archive once and
 	// restore databases before touching the filesystem.
 	for _, db := range m.Databases {
@@ -172,12 +211,22 @@ func (a *Agent) writeFullArchive(ctx context.Context, root *os.Root, m fullManif
 		if !ctrNameRe.MatchString(db.Server) || !dbNameRe.MatchString(db.Database) || isSystemDB(db.Database) {
 			return fail(bad("database %s/%s tidak valid", db.Server, db.Database))
 		}
+		item++
+		upd.setItem(item, items, "database", db.Server+" / "+db.Database, "")
 		tmp := ".vpsdash-full-" + randSuffix() + ".sql.gz"
 		f, err := root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 		if err != nil {
 			return fail(fmt.Errorf("berkas sementara backup: %w", err))
 		}
-		derr := a.pgDumpTo(ctx, db.Server, db.Database, f)
+		var dumpDst io.Writer = f
+		if gate != nil {
+			dumpDst = &pauseWriter{w: f, g: gate, ctx: ctx}
+		}
+		var onBytes func(int64)
+		if upd != nil {
+			onBytes = upd.addBytes
+		}
+		derr := a.pgDumpToProgress(ctx, db.Server, db.Database, dumpDst, onBytes)
 		if cerr := f.Close(); derr == nil {
 			derr = cerr
 		}
@@ -205,31 +254,76 @@ func (a *Agent) writeFullArchive(ctx context.Context, root *os.Root, m fullManif
 		if err != nil {
 			return fail(err)
 		}
+		upd.flush()
 	}
 	// Files for every configured root.
 	for _, r := range m.Roots {
 		if err := ctx.Err(); err != nil {
 			return fail(err)
 		}
+		item++
+		upd.setItem(item, items, "folder", r.Name, r.Path)
 		src, _, err := a.openRoot(r.ID, false)
 		if err != nil {
 			return fail(fmt.Errorf("folder %s: %w", r.Name, err))
 		}
 		skip := ""
-		if rel, inside, _ := pathUnder(r.Path, a.cfg.get().BackupDir); inside && rel != "." {
+		if rel, inside, _ := pathUnder(r.Path, cfg.BackupDir); inside && rel != "." {
 			skip = rel
 		}
-		err = tarTreePrefixed(ctx, src, path.Join("files", r.ID), skip, tw)
+		var hooks *tarHooks
+		if upd != nil {
+			hooks = &tarHooks{file: func(name string, size int64) { upd.setDetail(name) }, bytes: upd.addBytes}
+		}
+		err = tarTreePrefixed(ctx, src, path.Join("files", r.ID), skip, tw, hooks, gate)
 		_ = src.Close()
 		if err != nil {
 			return fail(fmt.Errorf("folder %s: %w", r.Name, err))
 		}
+		upd.flush()
 	}
 	if err := tw.Close(); err != nil {
 		_ = gz.Close()
 		return err
 	}
 	return gz.Close()
+}
+
+// treeSizeSkip adds up the regular file sizes of a root, leaving out skip
+// (a relative folder from the backup directory).
+func treeSizeSkip(ctx context.Context, root *os.Root, skip string, gate *pauseGate) (int64, int, error) {
+	var size int64
+	var n int
+	err := fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if p == "." {
+			return nil
+		}
+		if skip != "" && (p == skip || strings.HasPrefix(p, skip+"/")) {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if gate != nil {
+			if err := gate.wait(ctx); err != nil {
+				return err
+			}
+		}
+		if d.Type().IsRegular() {
+			if fi, err := d.Info(); err == nil {
+				size += fi.Size()
+			}
+		}
+		n++
+		return nil
+	})
+	return size, n, err
 }
 
 func writeTarBytes(tw *tar.Writer, name string, mode int64, data []byte, mtime time.Time) error {
@@ -243,7 +337,7 @@ func writeTarBytes(tw *tar.Writer, name string, mode int64, data []byte, mtime t
 // tarTreePrefixed archives rel (a folder) of src under prefix. Paths are
 // stored relative to src, prefixed by prefix, so restore can route each entry
 // by root ID. skip, when set, is a relative folder left out of the archive.
-func tarTreePrefixed(ctx context.Context, src *os.Root, prefix, skip string, tw *tar.Writer) error {
+func tarTreePrefixed(ctx context.Context, src *os.Root, prefix, skip string, tw *tar.Writer, hook *tarHooks, gate *pauseGate) error {
 	return fs.WalkDir(src.FS(), ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -257,8 +351,13 @@ func tarTreePrefixed(ctx context.Context, src *os.Root, prefix, skip string, tw 
 			}
 			return nil
 		}
-		if ctx.Err() != nil {
-			return ctx.Err()
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if gate != nil {
+			if err := gate.wait(ctx); err != nil {
+				return err
+			}
 		}
 		fi, err := d.Info()
 		if err != nil {
@@ -282,11 +381,18 @@ func tarTreePrefixed(ctx context.Context, src *os.Root, prefix, skip string, tw 
 			return err
 		}
 		if d.Type().IsRegular() {
+			if hook != nil && hook.file != nil {
+				hook.file(p, fi.Size())
+			}
 			f, err := src.Open(p)
 			if err != nil {
 				return err
 			}
-			_, err = copyCtx(ctx, tw, f)
+			var out io.Writer = tw
+			if hook != nil && hook.bytes != nil {
+				out = &progressWriter{w: tw, add: hook.bytes}
+			}
+			_, err = copyCtx(ctx, out, f)
 			_ = f.Close()
 			return err
 		}

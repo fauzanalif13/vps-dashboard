@@ -28,6 +28,11 @@ export default {
   'ruang disk tidak cukup untuk memulihkan': 'not enough disk space to restore',
   'pengaturan tidak valid': 'invalid settings',
   'backup ini sedang berjalan': 'this backup is already running',
+  'backup tidak sedang berjalan': 'backup is not running',
+  'progress backup tidak tersedia': 'backup progress is unavailable',
+  'file backup manual tidak ditemukan': 'manual backup file not found',
+  'hanya pembuat backup yang bisa mengunduh file ini': 'only the user who started this backup can download it',
+  'unduhan terputus': 'download interrupted',
   // clean
   'target tidak dikenal': 'unknown target',
   'Image Docker menggantung': 'Dangling Docker images',

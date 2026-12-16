@@ -342,12 +342,22 @@ func isTag(s string) bool {
 
 // pgDumpTo streams a gzip'd plain dump of db to w.
 func (a *Agent) pgDumpTo(ctx context.Context, server, db string, w io.Writer) error {
+	return a.pgDumpToProgress(ctx, server, db, w, nil)
+}
+
+// pgDumpToProgress is pgDumpTo with an optional callback for the raw dump
+// bytes produced (before gzip), used to drive the progress bar.
+func (a *Agent) pgDumpToProgress(ctx context.Context, server, db string, w io.Writer, onBytes func(int64)) error {
 	s, err := a.pgServer(ctx, server)
 	if err != nil {
 		return err
 	}
 	gz := gzip.NewWriter(w)
-	code, stderr, err := a.docker.Exec(ctx, s.Name, []string{"pg_dump", "-U", s.User, "-d", db, "--no-password"}, nil, gz)
+	var out io.Writer = gz
+	if onBytes != nil {
+		out = &progressWriter{w: gz, add: onBytes}
+	}
+	code, stderr, err := a.docker.Exec(ctx, s.Name, []string{"pg_dump", "-U", s.User, "-d", db, "--no-password"}, nil, out)
 	if err != nil {
 		return err
 	}
@@ -355,4 +365,25 @@ func (a *Agent) pgDumpTo(ctx context.Context, server, db string, w io.Writer) er
 		return fmt.Errorf("pg_dump gagal: %s", strings.TrimSpace(stderr))
 	}
 	return gz.Close()
+}
+
+// pgDatabaseSize returns pg_database_size in bytes, best effort.
+func (a *Agent) pgDatabaseSize(ctx context.Context, server, db string) (int64, error) {
+	s, err := a.pgServer(ctx, server)
+	if err != nil {
+		return 0, err
+	}
+	out, _, err := a.psql(ctx, s, "postgres", "SELECT pg_database_size("+sqlQuote(db)+")", true, 1024)
+	if err != nil {
+		return 0, err
+	}
+	_, rows, _, _ := parseTable(out, 1)
+	if len(rows) == 0 || len(rows[0]) == 0 {
+		return 0, nil
+	}
+	n, err := strconv.ParseInt(rows[0][0], 10, 64)
+	if err != nil || n < 0 {
+		return 0, err
+	}
+	return n, nil
 }

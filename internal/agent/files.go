@@ -702,7 +702,7 @@ func (a *Agent) registerFiles() {
 					gz := gzip.NewWriter(pw)
 					tw := tar.NewWriter(gz)
 					for _, rel := range rels {
-						if err = tarTree(c.Ctx, root, rel, tw); err != nil {
+						if err = tarTree(c.Ctx, root, rel, tw, nil); err != nil {
 							break
 						}
 					}
@@ -930,7 +930,7 @@ func zipTree(ctx context.Context, root *os.Root, rel string, zw *zip.Writer) err
 	})
 }
 
-func tarTree(ctx context.Context, root *os.Root, rel string, tw *tar.Writer) error {
+func tarTree(ctx context.Context, root *os.Root, rel string, tw *tar.Writer, hook *tarHooks) error {
 	base := path.Dir(rel)
 	return fs.WalkDir(root.FS(), rel, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -968,12 +968,19 @@ func tarTree(ctx context.Context, root *os.Root, rel string, tw *tar.Writer) err
 			return err
 		}
 		if d.Type().IsRegular() {
+			if hook != nil && hook.file != nil {
+				hook.file(name, fi.Size())
+			}
 			f, err := root.Open(p)
 			if err != nil {
 				return err
 			}
 			defer f.Close()
-			_, err = io.Copy(tw, f)
+			var out io.Writer = tw
+			if hook != nil && hook.bytes != nil {
+				out = &progressWriter{w: tw, add: hook.bytes}
+			}
+			_, err = copyCtx(ctx, out, f)
 			return err
 		}
 		return nil

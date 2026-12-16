@@ -1,7 +1,7 @@
 // Service worker: makes the dashboard installable and lets the shell open
 // instantly (and show a clear offline state) on a phone. It never caches /api
 // or anything authenticated: live server data always comes from the network.
-const VERSION = 'v3';
+const VERSION = 'v4';
 const SHELL = `vd-shell-${VERSION}`;
 const ASSETS = `vd-assets-${VERSION}`;
 

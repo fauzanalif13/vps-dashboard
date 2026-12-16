@@ -120,6 +120,8 @@ button.chip:disabled { cursor: not-allowed; }
 .tile.dark .bar, .card .bar { background: var(--line); }
 .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
 .bar.warn > i { background: var(--warn); } .bar.bad > i { background: var(--bad); }
+.bar.indet > i { width: 35%; animation: barindet 1.2s ease-in-out infinite; }
+@keyframes barindet { from { margin-left: -35%; } to { margin-left: 100%; } }
 .netrow { display: flex; align-items: center; gap: 12px; font: 800 26px var(--display); letter-spacing: -.03em; margin-top: 14px; }
 .netrow .ic { width: 38px; height: 38px; border-radius: 50%; background: #0e0e10; color: #fff; display: grid; place-items: center; flex: none; }
 .netrow small { font: 600 12px var(--sans); letter-spacing: 0; opacity: .7; }

@@ -7,11 +7,15 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"vpsdash/internal/wire"
 )
@@ -47,9 +51,16 @@ func TestFullArchiveInspectAndRestore(t *testing.T) {
 	defer root.Close()
 	m := fullManifest{Format: backupFormatFull, Version: backupFullVer, CreatedAt: 1, Databases: []manifestDB{},
 		Roots: []manifestRoot{{ID: "t", Name: "Test", Path: "/data"}}, Excluded: []string{"t:backups"}}
+	a.backups.mu.Lock()
+	a.backups.state["t"] = &jobState{Running: true}
+	a.backups.mu.Unlock()
+	upd := &progressUpdater{b: a.backups, id: "t"}
 	var buf bytes.Buffer
-	if err := a.writeFullArchive(context.Background(), root, m, &buf); err != nil {
+	if err := a.writeFullArchive(context.Background(), root, m, &buf, upd, newPauseGate()); err != nil {
 		t.Fatal(err)
+	}
+	if snap := a.backups.snapshot()["t"]; snap.Progress == nil || snap.Progress.Current != "Test" || snap.Progress.Total != int64(len("hello")) || snap.Progress.Done != int64(len("hello")) {
+		t.Fatalf("progress = %+v", snap.Progress)
 	}
 	name := "full__20260101-000000.tar.gz"
 	if err := os.WriteFile(filepath.Join(dir, name), buf.Bytes(), 0o600); err != nil {
@@ -234,4 +245,144 @@ func TestInspectFolderArchive(t *testing.T) {
 		t.Fatalf("top = %v", info["top"])
 	}
 	_ = json.Valid
+}
+
+func TestManualFilesBackupIsEphemeralAndDownloaded(t *testing.T) {
+	a, host := newBackupTestAgent(t)
+	if err := os.WriteFile(filepath.Join(host, "data", "manual.txt"), []byte("manual-data"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out := call(a, wire.RoleOperator, "backups.quick", map[string]any{"kind": "files", "root": "t", "path": ""})
+	if code != 200 {
+		t.Fatalf("quick backup: %d %v", code, out)
+	}
+	data, _ := out["data"].(map[string]any)
+	id, _ := data["id"].(string)
+	if id == "" {
+		t.Fatalf("missing id: %v", out)
+	}
+	var st map[string]any
+	for i := 0; i < 100; i++ {
+		_, list := call(a, wire.RoleOperator, "backups.list", map[string]any{})
+		d, _ := list["data"].(map[string]any)
+		states, _ := d["state"].(map[string]any)
+		s, _ := states[id].(map[string]any)
+		if s != nil && s["running"] == false {
+			st = s
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if st == nil {
+		t.Fatal("backup did not finish")
+	}
+	if st["lastOk"] != true || st["downloadReady"] != true {
+		t.Fatalf("manual backup state: %v", st)
+	}
+	if p, _ := st["progress"].(map[string]any); p == nil || p["percent"].(float64) != 100 {
+		t.Fatalf("progress: %v", st["progress"])
+	}
+	// Hidden temporary file exists; the normal backup listing does not show it.
+	root, dir, err := a.backups.openDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root.Close()
+	ents, _ := os.ReadDir(dir)
+	foundHidden := false
+	for _, e := range ents {
+		if strings.HasPrefix(e.Name(), ".vpsdash-dl-") {
+			foundHidden = true
+		} else if strings.Contains(e.Name(), id) {
+			t.Fatalf("manual backup saved visibly: %s", e.Name())
+		}
+	}
+	if !foundHidden {
+		t.Fatal("hidden temporary backup not found")
+	}
+	params, _ := json.Marshal(map[string]any{"id": id})
+	req := httptest.NewRequest(http.MethodGet, "/v1/backups.fetch?p="+url.QueryEscape(string(params)), nil)
+	req.Header.Set(wire.HActor, "tester")
+	req.Header.Set(wire.HRole, "operator")
+	w := httptest.NewRecorder()
+	a.ServeHTTP(w, req)
+	if w.Code != 200 {
+		t.Fatalf("fetch: %d %s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Header().Get("Content-Disposition"), "attachment") {
+		t.Fatalf("missing attachment header: %v", w.Header())
+	}
+	gz, err := gzip.NewReader(bytes.NewReader(w.Body.Bytes()))
+	if err != nil {
+		t.Fatalf("download not gzip: %v", err)
+	}
+	tr := tar.NewReader(gz)
+	found := false
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if h.Name == "manual.txt" {
+			b, _ := io.ReadAll(tr)
+			if string(b) != "manual-data" {
+				t.Fatalf("download content: %q", b)
+			}
+			found = true
+		}
+	}
+	gz.Close()
+	if !found {
+		t.Fatal("downloaded archive missing file")
+	}
+	// After a complete fetch the temporary file is deleted and the flag cleared.
+	ents, _ = os.ReadDir(dir)
+	for _, e := range ents {
+		if strings.HasPrefix(e.Name(), ".vpsdash-dl-") {
+			t.Fatalf("temporary file kept after download: %s", e.Name())
+		}
+	}
+	_, list := call(a, wire.RoleOperator, "backups.list", map[string]any{})
+	d, _ := list["data"].(map[string]any)
+	states, _ := d["state"].(map[string]any)
+	s, _ := states[id].(map[string]any)
+	if s == nil || s["downloadReady"] == true {
+		t.Fatalf("downloadReady not cleared: %v", s)
+	}
+}
+
+func TestPauseGateBlocksWrites(t *testing.T) {
+	g := newPauseGate()
+	var buf bytes.Buffer
+	pw := &pauseWriter{w: &buf, g: g, ctx: context.Background()}
+	g.pause()
+	done := make(chan error, 1)
+	go func() {
+		_, err := pw.Write([]byte("blocked"))
+		done <- err
+	}()
+	select {
+	case <-done:
+		t.Fatal("write was not paused")
+	case <-time.After(50 * time.Millisecond):
+	}
+	g.resume()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if buf.String() != "blocked" {
+		t.Fatalf("buffer = %q", buf.String())
+	}
+	// A context cancellation unblocks a paused writer.
+	g.pause()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer cancel()
+	pw2 := &pauseWriter{w: &buf, g: g, ctx: ctx}
+	if _, err := pw2.Write([]byte("x")); err == nil {
+		t.Fatal("cancelled pause write succeeded")
+	}
+	g.resume()
 }

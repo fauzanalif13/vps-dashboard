@@ -23,33 +23,85 @@ import (
 )
 
 type jobState struct {
-	Running   bool   `json:"running"`
-	LastStart int64  `json:"lastStart"`
-	LastEnd   int64  `json:"lastEnd"`
-	LastOK    bool   `json:"lastOk"`
-	LastError string `json:"lastError,omitempty"`
-	LastFile  string `json:"lastFile,omitempty"`
-	LastSize  int64  `json:"lastSize"`
-	By        string `json:"by,omitempty"`
+	Running       bool         `json:"running"`
+	Paused        bool         `json:"paused,omitempty"`
+	Ephemeral     bool         `json:"ephemeral,omitempty"`
+	DownloadReady bool         `json:"downloadReady,omitempty"`
+	Progress      *jobProgress `json:"progress,omitempty"`
+	LastStart     int64        `json:"lastStart"`
+	LastEnd       int64        `json:"lastEnd"`
+	LastOK        bool         `json:"lastOk"`
+	LastError     string       `json:"lastError,omitempty"`
+	LastFile      string       `json:"lastFile,omitempty"`
+	LastSize      int64        `json:"lastSize"`
+	By            string       `json:"by,omitempty"`
+	TempFile      string       `json:"-"`
 }
 
 type backupRunner struct {
 	a     *Agent
 	mu    sync.Mutex
 	state map[string]*jobState
+	gates map[string]*pauseGate
 	rst   restoreState
 	path  string
 }
 
 func newBackupRunner(a *Agent) *backupRunner {
-	b := &backupRunner{a: a, state: map[string]*jobState{}, path: filepath.Join(a.opt.DataDir, "backup-state.json")}
+	b := &backupRunner{a: a, state: map[string]*jobState{}, gates: map[string]*pauseGate{}, path: filepath.Join(a.opt.DataDir, "backup-state.json")}
 	if raw, err := os.ReadFile(b.path); err == nil {
 		_ = json.Unmarshal(raw, &b.state)
 	}
 	for _, s := range b.state {
 		s.Running = false // a run cut by a restart is not running any more
+		s.Paused = false
+		s.DownloadReady = false
+		s.TempFile = ""
 	}
+	b.cleanupStale(true)
 	return b
+}
+
+// cleanupStale removes hidden temporary downloads left behind by a restart
+// (all=true) or by a finished manual backup that was never downloaded (older
+// than an hour). Running backups write to double-dot temporary names and are
+// not matched.
+func (b *backupRunner) cleanupStale(all bool) {
+	root, _, err := b.openDir()
+	if err != nil {
+		return
+	}
+	defer root.Close()
+	f, err := root.Open(".")
+	if err != nil {
+		return
+	}
+	ents, _ := f.ReadDir(-1)
+	_ = f.Close()
+	now := time.Now()
+	for _, e := range ents {
+		n := e.Name()
+		if !strings.HasPrefix(n, ".vpsdash-dl-") && !strings.HasPrefix(n, "..vpsdash-dl-") {
+			continue
+		}
+		if all {
+			_ = root.Remove(n)
+			continue
+		}
+		fi, err := e.Info()
+		if err != nil || fi.ModTime().After(now.Add(-time.Hour)) {
+			continue
+		}
+		_ = root.Remove(n)
+		b.mu.Lock()
+		for _, s := range b.state {
+			if s.TempFile == n {
+				s.DownloadReady = false
+				s.TempFile = ""
+			}
+		}
+		b.mu.Unlock()
+	}
 }
 
 func (b *backupRunner) saveLocked() {
@@ -65,7 +117,12 @@ func (b *backupRunner) snapshot() map[string]jobState {
 	defer b.mu.Unlock()
 	out := map[string]jobState{}
 	for k, v := range b.state {
-		out[k] = *v
+		cp := *v
+		if v.Progress != nil {
+			p := *v.Progress
+			cp.Progress = &p
+		}
+		out[k] = cp
 	}
 	return out
 }
@@ -121,6 +178,7 @@ func (b *backupRunner) loop(ctx context.Context) {
 			return
 		case <-t.C:
 		}
+		b.cleanupStale(false)
 		if b.restoreRunning() {
 			continue
 		}
@@ -135,14 +193,16 @@ func (b *backupRunner) loop(ctx context.Context) {
 			run := s == nil || (!s.Running && s.LastStart < due.Unix())
 			b.mu.Unlock()
 			if run {
-				b.start(j, "jadwal")
+				b.start(j, "jadwal", false)
 			}
 		}
 	}
 }
 
 // start runs a job in the background. It returns false if it is running.
-func (b *backupRunner) start(j BackupJob, by string) bool {
+// Ephemeral runs are manual backups: the archive is written to a hidden
+// temporary file and offered for download instead of being kept on the VPS.
+func (b *backupRunner) start(j BackupJob, by string, ephemeral bool) bool {
 	b.mu.Lock()
 	s := b.state[j.ID]
 	if s == nil {
@@ -153,28 +213,100 @@ func (b *backupRunner) start(j BackupJob, by string) bool {
 		b.mu.Unlock()
 		return false
 	}
-	s.Running, s.LastStart, s.By = true, time.Now().Unix(), by
+	s.Running, s.Paused, s.Ephemeral, s.DownloadReady, s.TempFile = true, false, ephemeral, false, ""
+	s.Progress = &jobProgress{Phase: "prepare", Current: j.Name}
+	s.LastStart, s.LastError, s.By = time.Now().Unix(), "", by
+	gate := newPauseGate()
+	b.gates[j.ID] = gate
 	b.saveLocked()
 	b.mu.Unlock()
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 6*time.Hour)
+		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Hour)
 		defer cancel()
-		file, size, err := b.run(ctx, j)
+		upd := &progressUpdater{b: b, id: j.ID}
+		actual, display, size, err := b.run(ctx, j, upd, gate, ephemeral)
 		b.mu.Lock()
-		s.Running, s.LastEnd, s.LastOK, s.LastFile, s.LastSize, s.LastError = false, time.Now().Unix(), err == nil, file, size, ""
-		if err != nil {
+		s.Running, s.Paused = false, false
+		s.LastEnd = time.Now().Unix()
+		s.LastOK = err == nil
+		s.LastSize = size
+		s.LastError = ""
+		s.TempFile = ""
+		s.DownloadReady = false
+		if err == nil {
+			s.LastFile = display
+			if ephemeral {
+				s.TempFile = actual
+				s.DownloadReady = true
+			}
+		} else {
+			s.LastFile = ""
 			s.LastError = err.Error()
 		}
+		if s.Progress == nil {
+			s.Progress = &jobProgress{}
+		}
+		if err == nil {
+			s.Progress.Phase = "done"
+			if s.Progress.Total > 0 {
+				s.Progress.Done = s.Progress.Total
+			}
+			s.Progress.Percent = 100
+		} else {
+			s.Progress.Phase = "failed"
+		}
+		delete(b.gates, j.ID)
 		b.saveLocked()
 		b.mu.Unlock()
 		res := "ok"
-		detail := fmt.Sprintf("%s, %s", file, humanBytes(size))
+		detail := fmt.Sprintf("%s, %s", display, humanBytes(size))
+		if ephemeral && err == nil {
+			detail += " (unduhan sementara)"
+		}
 		if err != nil {
 			res, detail = "failed", err.Error()
 		}
 		b.a.audit.Append(by, "backups.finished", j.ID, "", res, detail)
 	}()
 	return true
+}
+
+func (b *backupRunner) setPaused(id string, pause bool) (any, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	s := b.state[id]
+	if s == nil || !s.Running {
+		return nil, conflict("backup tidak sedang berjalan")
+	}
+	gate := b.gates[id]
+	if gate == nil {
+		return nil, conflict("progress backup tidak tersedia")
+	}
+	if pause {
+		gate.pause()
+	} else {
+		gate.resume()
+	}
+	s.Paused = gate.isPaused()
+	return map[string]any{"paused": s.Paused}, nil
+}
+
+// removeJobTemp drops a previous hidden download file belonging to one job.
+func (b *backupRunner) removeJobTemp(root *os.Root, jobID string) {
+	f, err := root.Open(".")
+	if err != nil {
+		return
+	}
+	ents, _ := f.ReadDir(-1)
+	_ = f.Close()
+	for _, e := range ents {
+		n := e.Name()
+		for _, prefix := range []string{".vpsdash-dl-" + jobID + "__", "..vpsdash-dl-" + jobID + "__"} {
+			if strings.HasPrefix(n, prefix) {
+				_ = root.Remove(n)
+			}
+		}
+	}
 }
 
 func (b *backupRunner) openDir() (*os.Root, string, error) {
@@ -187,51 +319,102 @@ func (b *backupRunner) openDir() (*os.Root, string, error) {
 	return r, dir, err
 }
 
-func (b *backupRunner) run(ctx context.Context, j BackupJob) (string, int64, error) {
+func (b *backupRunner) run(ctx context.Context, j BackupJob, upd *progressUpdater, gate *pauseGate, ephemeral bool) (string, string, int64, error) {
 	cfg := b.a.cfg.get()
 	root, dir, err := b.openDir()
 	if err != nil {
-		return "", 0, fmt.Errorf("folder backup: %w", err)
+		return "", "", 0, fmt.Errorf("folder backup: %w", err)
 	}
 	defer root.Close()
 	if _, free, ok := statfs(dir); ok && int64(free) < cfg.MinFreeBytes {
-		return "", 0, fmt.Errorf("ruang disk tinggal %s, di bawah batas minimum %s", humanBytes(int64(free)), humanBytes(cfg.MinFreeBytes))
+		return "", "", 0, fmt.Errorf("ruang disk tinggal %s, di bawah batas minimum %s", humanBytes(int64(free)), humanBytes(cfg.MinFreeBytes))
+	}
+	if ephemeral {
+		b.removeJobTemp(root, j.ID)
 	}
 	ext := ".sql.gz"
 	if j.Kind == "files" || j.Kind == "full" {
 		ext = ".tar.gz"
 	}
+	display := j.ID + "__" + time.Now().Format("20060102-150405") + ext
+	actual := display
+	if ephemeral {
+		actual = ".vpsdash-dl-" + display
+	}
 	var fullPlan fullManifest
-	if j.Kind == "full" {
+	switch j.Kind {
+	case "postgres":
+		sz, _ := b.a.pgDatabaseSize(ctx, j.Server, j.Database)
+		upd.startPlan(1, sz)
+		upd.setItem(1, 1, "database", j.Server+" / "+j.Database, "")
+	case "files":
+		src, _, err := b.a.openRoot(j.Root, false)
+		if err != nil {
+			return "", "", 0, err
+		}
+		rel, err := relPath(j.Path)
+		if err != nil {
+			_ = src.Close()
+			return "", "", 0, bad("%v", err)
+		}
+		total, _, err := treeSize(ctx, src, rel)
+		_ = src.Close()
+		if err != nil {
+			return "", "", 0, err
+		}
+		name := j.Root
+		detail := j.Path
+		if r := cfg.root(j.Root); r != nil {
+			name = r.Name
+		}
+		if detail == "" {
+			detail = "/"
+		}
+		upd.startPlan(1, total)
+		upd.setItem(1, 1, "folder", name, detail)
+	case "full":
 		fullPlan, err = b.a.fullPlan(ctx)
 		if err != nil {
-			return "", 0, err
+			return "", "", 0, err
 		}
 	}
-	name := j.ID + "__" + time.Now().Format("20060102-150405") + ext
 	pr, pw := io.Pipe()
 	go func() {
-		var err error
+		var werr error
+		pout := io.Writer(pw)
+		if gate != nil {
+			pout = &pauseWriter{w: pw, g: gate, ctx: ctx}
+		}
 		switch j.Kind {
 		case "postgres":
-			err = b.a.pgDumpTo(ctx, j.Server, j.Database, pw)
+			var onBytes func(int64)
+			if upd != nil {
+				onBytes = upd.addBytes
+			}
+			werr = b.a.pgDumpToProgress(ctx, j.Server, j.Database, pout, onBytes)
 		case "files":
-			err = b.tarFiles(ctx, j, pw)
+			var hooks *tarHooks
+			if upd != nil {
+				hooks = &tarHooks{file: func(name string, size int64) { upd.setDetail(name) }, bytes: upd.addBytes}
+			}
+			werr = b.tarFiles(ctx, j, pout, hooks)
 		case "full":
-			err = b.a.writeFullArchive(ctx, root, fullPlan, pw)
+			werr = b.a.writeFullArchive(ctx, root, fullPlan, pw, upd, gate)
 		}
-		pw.CloseWithError(err)
+		pw.CloseWithError(werr)
 	}()
-	n, err := writeAtomic(root, name, pr, 0o600, false, 1<<40)
+	n, err := writeAtomic(root, actual, pr, 0o600, false, 1<<40)
 	pr.Close()
 	if err != nil {
-		return "", 0, err
+		return "", "", 0, err
 	}
-	b.prune(root, j)
-	return name, n, nil
+	if !ephemeral {
+		b.prune(root, j)
+	}
+	return actual, display, n, nil
 }
 
-func (b *backupRunner) tarFiles(ctx context.Context, j BackupJob, w io.Writer) error {
+func (b *backupRunner) tarFiles(ctx context.Context, j BackupJob, w io.Writer, hook *tarHooks) error {
 	src, _, err := b.a.openRoot(j.Root, false)
 	if err != nil {
 		return err
@@ -243,7 +426,7 @@ func (b *backupRunner) tarFiles(ctx context.Context, j BackupJob, w io.Writer) e
 	}
 	gz := gzip.NewWriter(w)
 	tw := tar.NewWriter(gz)
-	if err := tarTree(ctx, src, rel, tw); err != nil {
+	if err := tarTree(ctx, src, rel, tw, hook); err != nil {
 		return err
 	}
 	if err := tw.Close(); err != nil {
@@ -358,7 +541,8 @@ func (a *Agent) registerBackups() {
 		&Action{Name: "backups.run", Min: wire.RoleOperator, Audit: auditChange, Target: func(p json.RawMessage) string { return field(p, "id") },
 			Run: func(c *Call, p json.RawMessage) (any, error) {
 				var q struct {
-					ID string `json:"id"`
+					ID        string `json:"id"`
+					Ephemeral bool   `json:"ephemeral"`
 				}
 				if err := decode(p, &q); err != nil {
 					return nil, err
@@ -368,13 +552,143 @@ func (a *Agent) registerBackups() {
 				}
 				for _, j := range a.cfg.get().Jobs {
 					if j.ID == q.ID {
-						if !a.backups.start(j, c.Actor) {
+						if !a.backups.start(j, c.Actor, q.Ephemeral) {
 							return nil, conflict("backup ini sedang berjalan")
 						}
-						return map[string]any{"started": true}, nil
+						return map[string]any{"started": true, "ephemeral": q.Ephemeral}, nil
 					}
 				}
 				return nil, notFound("backup tidak ditemukan")
+			}},
+		&Action{Name: "backups.quick", Min: wire.RoleOperator, Audit: auditChange,
+			Target: func(p json.RawMessage) string { return field(p, "kind", "server", "database", "root", "path") },
+			Run: func(c *Call, p json.RawMessage) (any, error) {
+				var q struct {
+					Kind     string `json:"kind"`
+					Server   string `json:"server,omitempty"`
+					Database string `json:"database,omitempty"`
+					Root     string `json:"root,omitempty"`
+					Path     string `json:"path,omitempty"`
+				}
+				if err := decode(p, &q); err != nil {
+					return nil, err
+				}
+				if a.backups.restoreRunning() {
+					return nil, conflict("pemulihan sedang berjalan; tunggu sampai selesai")
+				}
+				cfg := a.cfg.get()
+				j := BackupJob{ID: "manual-" + randSuffix(), Kind: q.Kind, Schedule: "off", Time: "00:00", Keep: 1}
+				switch q.Kind {
+				case "postgres":
+					if _, err := a.pgServer(c.Ctx, q.Server); err != nil {
+						return nil, err
+					}
+					j.Server, j.Database = q.Server, q.Database
+					j.Name = "Manual " + q.Server + " / " + q.Database
+				case "files":
+					r := cfg.root(q.Root)
+					if r == nil {
+						return nil, notFound("folder %q tidak ada di pengaturan", q.Root)
+					}
+					j.Root, j.Path = q.Root, q.Path
+					j.Name = "Manual " + r.Name
+					if pth := strings.Trim(q.Path, "/"); pth != "" {
+						j.Name += " / " + pth
+					}
+				case "full":
+					j.Name = "Semua data"
+				default:
+					return nil, bad("jenis backup tidak dikenal")
+				}
+				if rs := []rune(j.Name); len(rs) > 60 {
+					j.Name = string(rs[:60])
+				}
+				if err := cfg.validateJob(&j); err != nil {
+					return nil, bad("%v", err)
+				}
+				if !a.backups.start(j, c.Actor, true) {
+					return nil, conflict("backup ini sedang berjalan")
+				}
+				return map[string]any{"id": j.ID, "name": j.Name, "started": true}, nil
+			}},
+		&Action{Name: "backups.pause", Min: wire.RoleOperator, Audit: auditChange, Target: func(p json.RawMessage) string { return field(p, "id") },
+			Run: func(c *Call, p json.RawMessage) (any, error) {
+				var q struct {
+					ID string `json:"id"`
+				}
+				if err := decode(p, &q); err != nil {
+					return nil, err
+				}
+				return a.backups.setPaused(q.ID, true)
+			}},
+		&Action{Name: "backups.resume", Min: wire.RoleOperator, Audit: auditChange, Target: func(p json.RawMessage) string { return field(p, "id") },
+			Run: func(c *Call, p json.RawMessage) (any, error) {
+				var q struct {
+					ID string `json:"id"`
+				}
+				if err := decode(p, &q); err != nil {
+					return nil, err
+				}
+				return a.backups.setPaused(q.ID, false)
+			}},
+		// backups.fetch streams and then deletes a manual backup that was not
+		// saved on the VPS. Only the user who started it (or an admin) may
+		// download it.
+		&Action{Name: "backups.fetch", Min: wire.RoleOperator, Audit: auditSensitive, Method: http.MethodGet, Stream: true,
+			Target: func(p json.RawMessage) string { return field(p, "id") }, Timeout: 6 * time.Hour,
+			Run: func(c *Call, p json.RawMessage) (any, error) {
+				var q struct {
+					ID string `json:"id"`
+				}
+				if err := decode(p, &q); err != nil {
+					return nil, err
+				}
+				b := a.backups
+				b.mu.Lock()
+				s := b.state[q.ID]
+				if s == nil || !s.DownloadReady || s.TempFile == "" {
+					b.mu.Unlock()
+					return nil, notFound("file backup manual tidak ditemukan")
+				}
+				tmp, disp, by := s.TempFile, s.LastFile, s.By
+				b.mu.Unlock()
+				if c.Role < wire.RoleAdmin && c.Actor != by {
+					return nil, denied("hanya pembuat backup yang bisa mengunduh file ini")
+				}
+				root, _, err := b.openDir()
+				if err != nil {
+					return nil, err
+				}
+				defer root.Close()
+				f, err := root.Open(tmp)
+				if err != nil {
+					return nil, fsErr(err)
+				}
+				fi, err := f.Stat()
+				if err != nil || !fi.Mode().IsRegular() {
+					_ = f.Close()
+					return nil, notFound("file backup manual tidak ditemukan")
+				}
+				h := c.W.Header()
+				h.Set("Content-Type", "application/octet-stream")
+				h.Set("Content-Length", strconv.FormatInt(fi.Size(), 10))
+				h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": disp}))
+				n, cerr := io.Copy(c.W, f)
+				_ = f.Close()
+				if cerr != nil {
+					return nil, cerr
+				}
+				if n != fi.Size() {
+					return nil, fmt.Errorf("unduhan terputus")
+				}
+				_ = root.Remove(tmp)
+				b.mu.Lock()
+				if cur := b.state[q.ID]; cur != nil && cur.TempFile == tmp {
+					cur.DownloadReady, cur.TempFile = false, ""
+					b.saveLocked()
+				}
+				b.mu.Unlock()
+				return nil, nil
 			}},
 		&Action{Name: "backups.download", Min: wire.RoleAdmin, Audit: auditSensitive, Method: http.MethodGet, Stream: true,
 			Target: func(p json.RawMessage) string { return field(p, "file") }, Timeout: 6 * time.Hour,
