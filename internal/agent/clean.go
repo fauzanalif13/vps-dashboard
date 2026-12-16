@@ -29,16 +29,25 @@ const (
 )
 
 type cleanItem struct {
-	ID        string   `json:"id"`
-	Label     string   `json:"label"`
-	Category  string   `json:"category"` // docker | cache | files
-	Paths     []string `json:"paths"`
-	Size      int64    `json:"size"`
-	Count     int      `json:"count"`
-	Deletable bool     `json:"deletable"`
-	Dangerous bool     `json:"dangerous"` // needs the user to type the name
-	Desc      string   `json:"desc"`
-	Truncated bool     `json:"truncated,omitempty"`
+	ID        string       `json:"id"`
+	Label     string       `json:"label"`
+	Category  string       `json:"category"` // docker | cache | files
+	Paths     []string     `json:"paths"`
+	Size      int64        `json:"size"`
+	Count     int        `json:"count"`
+	Deletable bool         `json:"deletable"`
+	Dangerous bool         `json:"dangerous"` // needs the user to type the name
+	Desc      string       `json:"desc"`
+	Truncated bool         `json:"truncated,omitempty"`
+	Entries   []cleanEntry `json:"entries,omitempty"` // largest files / Docker objects inside
+}
+
+// cleanEntry is one concrete thing a clean item would remove, shown when the
+// user opens the item's details.
+type cleanEntry struct {
+	Name string `json:"name"`
+	Size int64  `json:"size"`
+	Meta string `json:"meta,omitempty"`
 }
 
 type bigFile struct {
@@ -65,11 +74,60 @@ func rotatedOlderThan(cutoff time.Time) keepFn {
 	}
 }
 
-// walkSum sums matching regular-file sizes under p, skipping symlinks, and
+// cleanEntryLimit caps how many entries per item are sent to the panel for the
+// details view. The entries kept are the largest ones.
+const cleanEntryLimit = 50
+
+type entryCollector struct {
+	items []cleanEntry
+	min   int64
+}
+
+func (c *entryCollector) add(name string, size int64) {
+	if len(c.items) < cleanEntryLimit {
+		c.items = append(c.items, cleanEntry{Name: name, Size: size})
+		if len(c.items) == cleanEntryLimit {
+			c.recalc()
+		}
+		return
+	}
+	if size <= c.min {
+		return
+	}
+	idx := 0
+	for i := 1; i < len(c.items); i++ {
+		if c.items[i].Size < c.items[idx].Size {
+			idx = i
+		}
+	}
+	c.items[idx] = cleanEntry{Name: name, Size: size}
+	c.recalc()
+}
+
+func (c *entryCollector) recalc() {
+	c.min = c.items[0].Size
+	for _, it := range c.items[1:] {
+		if it.Size < c.min {
+			c.min = it.Size
+		}
+	}
+}
+
+func (c *entryCollector) list() []cleanEntry {
+	if len(c.items) == 0 {
+		return nil
+	}
+	sort.Slice(c.items, func(i, j int) bool { return c.items[i].Size > c.items[j].Size })
+	return c.items
+}
+
+type collectFn func(path string, size int64)
+
+// walkSumWith sums matching regular-file sizes under p, skipping symlinks, and
 // stops at a deadline or an entry cap so a huge tree can never stall the
-// request.
-func walkSum(p string, deadline time.Time, maxEntries int, keep keepFn) (size int64, count int, truncated bool) {
-	filepath.WalkDir(p, func(_ string, d fs.DirEntry, err error) error {
+// request. When collect is set it receives each matched file.
+func walkSumWith(p string, deadline time.Time, maxEntries int, keep keepFn, collect collectFn) (size int64, count int, truncated bool) {
+	filepath.WalkDir(p, func(fp string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
 		}
@@ -86,6 +144,9 @@ func walkSum(p string, deadline time.Time, maxEntries int, keep keepFn) (size in
 		}
 		size += info.Size()
 		count++
+		if collect != nil {
+			collect(fp, info.Size())
+		}
 		if count >= maxEntries {
 			truncated = true
 			return filepath.SkipAll
@@ -93,6 +154,10 @@ func walkSum(p string, deadline time.Time, maxEntries int, keep keepFn) (size in
 		return nil
 	})
 	return
+}
+
+func walkSum(p string, deadline time.Time, maxEntries int, keep keepFn) (size int64, count int, truncated bool) {
+	return walkSumWith(p, deadline, maxEntries, keep, nil)
 }
 
 // homeDirs returns the host-absolute home directories worth scanning.
@@ -137,9 +202,13 @@ func (a *Agent) homePaths(suffix string) []string {
 	return out
 }
 
-func (a *Agent) sumPaths(paths []string, keep keepFn) (size int64, count int, truncated bool) {
+func (a *Agent) sumPaths(paths []string, keep keepFn, ec *entryCollector) (size int64, count int, truncated bool) {
+	var collect collectFn
+	if ec != nil {
+		collect = func(p string, n int64) { ec.add(strings.TrimPrefix(p, a.opt.HostPrefix), n) }
+	}
 	for _, p := range paths {
-		s, c, t := walkSum(a.host(p), time.Now().Add(cleanPerDirBudget), cleanMaxEntries, keep)
+		s, c, t := walkSumWith(a.host(p), time.Now().Add(cleanPerDirBudget), cleanMaxEntries, keep, collect)
 		size += s
 		count += c
 		truncated = truncated || t
@@ -148,47 +217,56 @@ func (a *Agent) sumPaths(paths []string, keep keepFn) (size int64, count int, tr
 }
 
 func (a *Agent) item(id, label, category string, paths []string, deletable, dangerous bool, desc string) cleanItem {
-	sz, n, tr := a.sumPaths(paths, regular)
+	ec := &entryCollector{}
+	sz, n, tr := a.sumPaths(paths, regular, ec)
 	return cleanItem{ID: id, Label: label, Category: category, Paths: paths,
-		Size: sz, Count: n, Deletable: deletable, Dangerous: dangerous, Desc: desc, Truncated: tr}
+		Size: sz, Count: n, Deletable: deletable, Dangerous: dangerous, Desc: desc, Truncated: tr, Entries: ec.list()}
 }
 
 // ageItem measures only what an age-limited prune would actually remove.
 func (a *Agent) ageItem(id, label, category string, paths []string, age time.Duration, desc string) cleanItem {
-	sz, n, tr := a.sumPaths(paths, olderThan(time.Now().Add(-age)))
+	ec := &entryCollector{}
+	sz, n, tr := a.sumPaths(paths, olderThan(time.Now().Add(-age)), ec)
 	return cleanItem{ID: id, Label: label, Category: category, Paths: paths,
-		Size: sz, Count: n, Deletable: true, Desc: desc, Truncated: tr}
+		Size: sz, Count: n, Deletable: true, Desc: desc, Truncated: tr, Entries: ec.list()}
 }
 
 func (a *Agent) rotatedItem(id, label, dir string, age time.Duration, desc string) cleanItem {
-	sz, n, tr := a.sumPaths([]string{dir}, rotatedOlderThan(time.Now().Add(-age)))
+	ec := &entryCollector{}
+	sz, n, tr := a.sumPaths([]string{dir}, rotatedOlderThan(time.Now().Add(-age)), ec)
 	return cleanItem{ID: id, Label: label, Category: "files", Paths: []string{dir},
-		Size: sz, Count: n, Deletable: true, Desc: desc, Truncated: tr}
+		Size: sz, Count: n, Deletable: true, Desc: desc, Truncated: tr, Entries: ec.list()}
 }
 
 // dockerUsageItems reads `docker system df` sizes in one engine call.
 type dockerDF struct {
 	Images []struct {
-		ID       string   `json:"Id"`
-		RepoTags []string `json:"RepoTags"`
-		Size     int64    `json:"Size"`
+		ID         string   `json:"Id"`
+		RepoTags   []string `json:"RepoTags"`
+		Size       int64    `json:"Size"`
+		SharedSize int64    `json:"SharedSize"`
 	} `json:"Images"`
 	Containers []struct {
-		ID     string `json:"Id"`
-		State  string `json:"State"`
-		SizeRw int64  `json:"SizeRw"`
+		ID     string   `json:"Id"`
+		Names  []string `json:"Names"`
+		State  string   `json:"State"`
+		SizeRw int64    `json:"SizeRw"`
 	} `json:"Containers"`
 	Volumes []struct {
-		Name      string `json:"Name"`
+		Name      string            `json:"Name"`
+		Options   map[string]string `json:"Options"`
 		UsageData struct {
 			Size     int64 `json:"Size"`
 			RefCount int64 `json:"RefCount"`
 		} `json:"UsageData"`
 	} `json:"Volumes"`
 	BuildCache []struct {
-		ID    string `json:"ID"`
-		Size  int64  `json:"Size"`
-		InUse bool   `json:"InUse"`
+		ID          string `json:"ID"`
+		Size        int64  `json:"Size"`
+		InUse       bool   `json:"InUse"`
+		Shared      bool   `json:"Shared"`
+		Type        string `json:"Type"`
+		Description string `json:"Description"`
 	} `json:"BuildCache"`
 }
 
@@ -199,49 +277,105 @@ func isDangling(tags []string) bool {
 	return len(tags) == 1 && (tags[0] == "<none>:<none>" || tags[0] == "")
 }
 
+func shortID(id string) string {
+	id = strings.TrimPrefix(id, "sha256:")
+	if len(id) > 12 {
+		id = id[:12]
+	}
+	return id
+}
+
+func sortEntries(entries []cleanEntry) {
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Size > entries[j].Size })
+}
+
+// buildDockerItems turns a /system/df response into clean items. Sizes mirror
+// what Docker's own prune would actually reclaim: dangling images count only
+// their unshared layers, build cache entries shared with other records free no
+// space, and volumes with mount options are skipped by prune.
+func buildDockerItems(df dockerDF) []cleanItem {
+	var imgSize int64
+	var imgEntries []cleanEntry
+	for _, im := range df.Images {
+		if !isDangling(im.RepoTags) {
+			continue
+		}
+		unique := im.Size
+		if im.SharedSize > 0 {
+			unique = im.Size - im.SharedSize
+			if unique < 0 {
+				unique = 0
+			}
+		}
+		imgSize += unique
+		imgEntries = append(imgEntries, cleanEntry{Name: "<none> " + shortID(im.ID), Size: unique})
+	}
+	sortEntries(imgEntries)
+
+	var buildSize int64
+	var buildEntries []cleanEntry
+	for _, b := range df.BuildCache {
+		// Shared cache layers stay referenced elsewhere, so pruning them does
+		// not free space (matches `docker system df`).
+		if b.InUse || b.Shared {
+			continue
+		}
+		buildSize += b.Size
+		desc := b.Description
+		if desc == "" {
+			desc = shortID(b.ID)
+		} else if len(desc) > 110 {
+			desc = desc[:110] + "…"
+		}
+		buildEntries = append(buildEntries, cleanEntry{Name: desc, Size: b.Size, Meta: b.Type + " · " + shortID(b.ID)})
+	}
+	sortEntries(buildEntries)
+
+	var ctrSize int64
+	var ctrEntries []cleanEntry
+	for _, c := range df.Containers {
+		if c.State == "running" || c.State == "paused" {
+			continue
+		}
+		name := shortID(c.ID)
+		if len(c.Names) > 0 {
+			name = strings.TrimPrefix(c.Names[0], "/")
+		}
+		ctrSize += c.SizeRw
+		ctrEntries = append(ctrEntries, cleanEntry{Name: name, Size: c.SizeRw, Meta: c.State})
+	}
+	sortEntries(ctrEntries)
+
+	var volSize int64
+	var volEntries []cleanEntry
+	for _, v := range df.Volumes {
+		// Docker's volume prune skips volumes that have mount options.
+		if v.UsageData.RefCount != 0 || v.UsageData.Size <= 0 || len(v.Options) > 0 {
+			continue
+		}
+		volSize += v.UsageData.Size
+		volEntries = append(volEntries, cleanEntry{Name: v.Name, Size: v.UsageData.Size})
+	}
+	sortEntries(volEntries)
+
+	return []cleanItem{
+		{ID: "docker-images", Label: "Image Docker menggantung", Category: "docker", Size: imgSize, Count: len(imgEntries), Entries: imgEntries,
+			Deletable: true, Desc: "Image tanpa tag (dangling) yang tidak dipakai container mana pun. Image bisa ditarik/dibangun lagi bila perlu."},
+		{ID: "docker-build", Label: "Cache build Docker", Category: "docker", Size: buildSize, Count: len(buildEntries), Entries: buildEntries,
+			Deletable: true, Desc: "Cache BuildKit. Build berikutnya jadi lebih lambat, tetapi hasilnya sama."},
+		{ID: "docker-containers", Label: "Container yang berhenti", Category: "docker", Size: ctrSize, Count: len(ctrEntries), Entries: ctrEntries,
+			Deletable: true, Desc: "Container berstatus exited/created beserta lapisan tulisnya. Data di volume tetap aman."},
+		{ID: "docker-volumes", Label: "Volume Docker tak terpakai", Category: "docker", Size: volSize, Count: len(volEntries), Entries: volEntries,
+			Deletable: true, Dangerous: true, Desc: "Volume yang tidak dipakai container mana pun. Bisa berisi data penting: periksa dulu."},
+	}
+}
+
 func (a *Agent) dockerUsageItems(ctx context.Context) ([]cleanItem, error) {
 	var df dockerDF
 	if err := a.docker.get(ctx, "/system/df", nil, &df); err != nil {
 		return nil, err
 	}
-	var imgSize, imgCount int64
-	for _, im := range df.Images {
-		if isDangling(im.RepoTags) {
-			imgSize += im.Size
-			imgCount++
-		}
-	}
-	var buildSize, buildCount int64
-	for _, b := range df.BuildCache {
-		if !b.InUse {
-			buildSize += b.Size
-			buildCount++
-		}
-	}
-	var ctrSize, ctrCount int64
-	for _, c := range df.Containers {
-		if c.State != "running" && c.State != "paused" {
-			ctrSize += c.SizeRw
-			ctrCount++
-		}
-	}
-	var volSize, volCount int64
-	for _, v := range df.Volumes {
-		if v.UsageData.RefCount == 0 && v.UsageData.Size > 0 {
-			volSize += v.UsageData.Size
-			volCount++
-		}
-	}
-	return []cleanItem{
-		{ID: "docker-images", Label: "Image Docker menggantung", Category: "docker", Size: imgSize, Count: int(imgCount),
-			Deletable: true, Desc: "Image tanpa tag (dangling) yang tidak dipakai container mana pun. Image bisa ditarik/dibangun lagi bila perlu."},
-		{ID: "docker-build", Label: "Cache build Docker", Category: "docker", Size: buildSize, Count: int(buildCount),
-			Deletable: true, Desc: "Cache BuildKit. Build berikutnya jadi lebih lambat, tetapi hasilnya sama."},
-		{ID: "docker-containers", Label: "Container yang berhenti", Category: "docker", Size: ctrSize, Count: int(ctrCount),
-			Deletable: true, Desc: "Container berstatus exited/created beserta lapisan tulisnya. Data di volume tetap aman."},
-		{ID: "docker-volumes", Label: "Volume Docker tak terpakai", Category: "docker", Size: volSize, Count: int(volCount),
-			Deletable: true, Dangerous: true, Desc: "Volume yang tidak dipakai container mana pun. Bisa berisi data penting: periksa dulu."},
-	}, nil
+	return buildDockerItems(df), nil
 }
 
 func (a *Agent) cleanScan(ctx context.Context) (map[string]any, error) {

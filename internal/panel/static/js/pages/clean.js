@@ -1,4 +1,4 @@
-import { h, clear, icon, iconBtn, act, bytes, can, toast, fail, confirmDialog, loading, empty } from '../ui.js';
+import { h, clear, icon, iconBtn, btn, act, bytes, can, toast, fail, confirmDialog, loading, empty, modal } from '../ui.js';
 import { t, titleParts } from '../i18n.js';
 
 // Cleaning: what is taking up space, and a short list of safe cleanups. The
@@ -16,14 +16,27 @@ function summaryTile(label, value, unit, foot, kind) {
 
 function pathCell(paths) {
   if (!paths || !paths.length) return h('span', { class: 'muted' }, '–');
-  return h('span', { class: 'mono', style: { fontSize: '12px', overflowWrap: 'anywhere' } },
-    paths[0], paths.length > 1 ? h('span', { class: 'faint' }, ' +' + (paths.length - 1)) : null);
+  const extra = paths.length > 1 ? h('span', { class: 'faint' }, ' +' + (paths.length - 1)) : null;
+  return h('span', { class: 'mono', style: { fontSize: '12px', overflowWrap: 'anywhere' }, title: paths.join('\n') },
+    paths[0], extra);
+}
+
+function itemTitle(it, onOpen) {
+  return h('button', { class: 'linklike', type: 'button', title: t('Lihat keterangan dan isi'), onclick: (e) => { e.stopPropagation(); onOpen(); } },
+    icon(it.category === 'docker' ? 'box' : 'folder', 17),
+    h('span', { class: 'ellipsis' }, t(it.label)),
+    h('span', { class: 'faint', style: { display: 'inline-flex' } }, icon('arrow', 14)));
+}
+
+function itemDesc(it) {
+  if (!it.desc) return null;
+  return h('div', { class: 'hint', style: { marginTop: '5px', maxWidth: '520px', display: '-webkit-box', WebkitLineClamp: '2', WebkitBoxOrient: 'vertical', overflow: 'hidden' } }, t(it.desc));
 }
 
 export default function clean(el, ctx) {
   const admin = can(ctx.user, 'admin');
   const summary = h('div', { class: 'grid g3', style: { marginBottom: '20px' } });
-  const dockerCard = h('div', { class: 'card flat', style: { marginBottom: '20px' }, dataset: { tour: 'clean-docker' } });
+  const dockerCard = h('div', { class: 'card flat', style: { marginBottom: '20px' } });
   const filesCard = h('div', { class: 'card flat', style: { marginBottom: '20px' } });
   const bigCard = h('div', { class: 'card flat' });
 
@@ -37,6 +50,50 @@ export default function clean(el, ctx) {
     summary, dockerCard, filesCard, bigCard);
 
   let data = null;
+
+  function openDetails(it) {
+    const entries = it.entries || [];
+    const total = it.count || 0;
+    const paths = it.paths || [];
+
+    const body = h('div', { class: 'stack', style: { gap: '14px' } },
+      it.desc && h('p', { class: 'muted', style: { margin: 0 } }, t(it.desc)),
+      it.dangerous && h('div', { class: 'notice', style: { display: 'flex', alignItems: 'center', gap: '10px', margin: 0 } },
+        icon('shield', 17), t('Item ini ditandai hati-hati: periksa isinya dulu sebelum menghapus.')),
+      h('div', { class: 'row wrap', style: { gap: '8px' } },
+        h('span', { class: 'badge accent' }, t('Perkiraan ruang: {size}', { size: bytes(it.size) })),
+        h('span', { class: 'badge' }, t('{n} item', { n: total })),
+        h('span', { class: 'badge' }, catLabel[it.category] ? t(catLabel[it.category]) : it.category),
+        it.truncated && h('span', { class: 'badge warn' }, t('sebagian tidak dihitung'))),
+      paths.length > 1 && h('div', null,
+        h('div', { class: 'eyebrow muted', style: { marginBottom: '6px' } }, t('Lokasi')),
+        h('ul', { class: 'list' }, paths.map((p) => h('li', null, h('span', { class: 'mono', style: { fontSize: '12px', overflowWrap: 'anywhere' } }, p))))),
+      h('div', null,
+        h('div', { class: 'eyebrow muted', style: { marginBottom: '6px' } }, t('Isi')),
+        entries.length
+          ? [
+            h('div', { class: 'tablewrap' }, h('table', { class: 't' },
+              h('thead', null, h('tr', null,
+                h('th', null, t('Nama')),
+                it.category === 'docker' && h('th', { class: 'hide-sm' }, t('Keterangan')),
+                h('th', { class: 'num' }, t('Ukuran')))),
+              h('tbody', null, entries.map((e) => h('tr', null,
+                h('td', { class: 'mono', style: { fontSize: '12px', overflowWrap: 'anywhere' } }, e.name),
+                it.category === 'docker' && h('td', { class: 'muted hide-sm', style: { fontSize: '12.5px' } }, e.meta || '–'),
+                h('td', { class: 'num nowrap' }, bytes(e.size))))))),
+            entries.length < total && h('p', { class: 'hint', style: { margin: '10px 0 0' } },
+              t('Menampilkan {shown} terbesar dari {total} item.', { shown: entries.length, total })),
+            it.truncated && h('p', { class: 'hint', style: { margin: '6px 0 0' } },
+              t('Daftar ini mungkin belum lengkap: pemindaian terlalu banyak berkas.')),
+          ]
+          : h('p', { class: 'muted', style: { margin: 0 } }, t('Tidak ada isi yang bisa ditampilkan.'))));
+
+    const actions = [(close) => btn(t('Tutup'), { onclick: close })];
+    if (admin && it.deletable) {
+      actions.push((close) => btn(t('Bersihkan'), { kind: 'danger solid', icon: 'trash', onclick: () => { close(); prune(it); } }));
+    }
+    modal({ title: t(it.label), size: 'mid', body, actions });
+  }
 
   async function prune(it) {
     const text = (it.desc ? t(it.desc) : '') + (it.size ? ' ' + t('Perkiraan ruang: {size}.', { size: bytes(it.size) }) : '');
@@ -55,35 +112,34 @@ export default function clean(el, ctx) {
     } catch (e) { fail(e); }
   }
 
-  function itemRow(it, withCat) {
-    return h('tr', null,
-      h('td', null, h('div', { class: 'row', style: { gap: '9px' } }, icon(it.category === 'docker' ? 'box' : 'folder', 17),
-        h('span', { class: 'ellipsis', style: { fontWeight: 700 } }, t(it.label)))),
-      withCat && h('td', { class: 'hide-sm' }, h('span', { class: 'badge' }, catLabel[it.category] ? t(catLabel[it.category]) : it.category)),
+  function actionCell(it) {
+    return h('td', { class: 'act' },
+      it.dangerous ? h('span', { class: 'badge warn', title: it.desc ? t(it.desc) : it.desc }, t('hati-hati')) : null,
+      iconBtn('info', t('Lihat keterangan dan isi'), () => openDetails(it), { sm: true }),
+      admin ? iconBtn('trash', t('Bersihkan {label}', { label: t(it.label) }), () => prune(it), { sm: true }) : h('span', { class: 'faint' }, t('admin')));
+  }
+
+  function itemRow(it) {
+    return h('tr', { style: { cursor: 'pointer' }, onclick: (e) => { if (!e.target.closest('button')) openDetails(it); } },
+      h('td', null, itemTitle(it, () => openDetails(it)), itemDesc(it)),
       h('td', { class: 'hide-sm' }, pathCell(it.paths)),
-      h('td', { class: 'num' }, bytes(it.size), it.truncated ? h('span', { class: 'faint', title: t('Sebagian tidak dihitung (terlalu banyak berkas)') }, ' *') : null),
+      h('td', { class: 'num nowrap' }, bytes(it.size), it.truncated ? h('span', { class: 'faint', title: t('Sebagian tidak dihitung (terlalu banyak berkas)') }, ' *') : null),
       h('td', { class: 'num hide-sm' }, it.count ? it.count : '–'),
-      h('td', { class: 'act' },
-        it.dangerous ? h('span', { class: 'badge warn', title: it.desc ? t(it.desc) : it.desc }, t('hati-hati')) : null,
-        admin ? iconBtn('trash', t('Bersihkan {label}', { label: t(it.label) }), () => prune(it), { sm: true }) : h('span', { class: 'faint' }, t('admin'))));
+      actionCell(it));
   }
 
   function dockerRow(it) {
-    const action = admin ? iconBtn('trash', t('Bersihkan {label}', { label: t(it.label) }), () => prune(it), { sm: true }) : h('span', { class: 'faint' }, t('admin'));
-    return h('tr', null,
-      h('td', null, h('div', { class: 'row', style: { gap: '9px' } }, icon('box', 17), h('span', { style: { fontWeight: 700 } }, t(it.label)))),
-      h('td', { class: 'muted hide-sm', style: { fontSize: '12.5px', maxWidth: '360px' } }, it.desc ? t(it.desc) : it.desc),
-      h('td', { class: 'num' }, bytes(it.size)),
+    return h('tr', { style: { cursor: 'pointer' }, onclick: (e) => { if (!e.target.closest('button')) openDetails(it); } },
+      h('td', null, itemTitle(it, () => openDetails(it)), itemDesc(it)),
+      h('td', { class: 'num nowrap' }, bytes(it.size)),
       h('td', { class: 'num' }, it.count || 0),
-      h('td', { class: 'act' },
-        it.dangerous ? h('span', { class: 'badge warn', title: it.desc ? t(it.desc) : it.desc }, t('hati-hati')) : null,
-        action));
+      actionCell(it));
   }
 
   function bigRow(f) {
     return h('tr', null,
       h('td', { class: 'mono', style: { fontSize: '12.5px', overflowWrap: 'anywhere' } }, f.path),
-      h('td', { class: 'num' }, bytes(f.size)));
+      h('td', { class: 'num nowrap' }, bytes(f.size)));
   }
 
   function render() {
@@ -108,11 +164,11 @@ export default function clean(el, ctx) {
         ? h('p', { class: 'bad', style: { padding: '0 24px 18px', margin: 0 } }, t('Docker tidak bisa dibaca: {error}', { error: d.dockerError }))
         : docker.length
           ? h('div', { class: 'tablewrap' }, h('table', { class: 't' },
-            h('thead', null, h('tr', null, h('th', null, t('Kategori')), h('th', { class: 'hide-sm' }, t('Keterangan')), h('th', { class: 'num' }, t('Ukuran')), h('th', { class: 'num' }, t('Jumlah')), h('th', { class: 'act' }, ''))),
+            h('thead', null, h('tr', null, h('th', null, t('Item')), h('th', { class: 'num' }, t('Ukuran')), h('th', { class: 'num' }, t('Jumlah')), h('th', { class: 'act' }, ''))),
             h('tbody', null, docker.map(dockerRow))))
           : h('p', { class: 'muted', style: { padding: '0 24px 18px', margin: 0 } }, t('Tidak ada yang bisa dibersihkan.')),
       h('p', { class: 'hint', style: { padding: '12px 24px 16px', margin: 0, borderTop: '1.5px solid var(--line-soft)' } },
-        t('Image dan cache build bisa ditarik ulang. Volume tak terpakai bisa berisi data: periksa dulu sebelum menghapus.')));
+        t('Klik item untuk melihat apa saja isinya. Image dan cache build bisa ditarik ulang. Volume tak terpakai bisa berisi data: periksa dulu sebelum menghapus.')));
 
     const files = items.filter((i) => i.category !== 'docker');
     clear(filesCard,
@@ -121,8 +177,10 @@ export default function clean(el, ctx) {
       files.length
         ? h('div', { class: 'tablewrap' }, h('table', { class: 't' },
           h('thead', null, h('tr', null, h('th', null, t('Jenis')), h('th', { class: 'hide-sm' }, t('Lokasi')), h('th', { class: 'num' }, t('Ukuran')), h('th', { class: 'num hide-sm' }, t('Berkas')), h('th', { class: 'act' }, ''))),
-          h('tbody', null, files.map((it) => itemRow(it, false)))))
-        : empty(t('Tidak ada berkas'), t('Tidak ada cache atau berkas yang bisa dibersihkan.')));
+          h('tbody', null, files.map(itemRow))))
+        : empty(t('Tidak ada berkas'), t('Tidak ada cache atau berkas yang bisa dibersihkan.')),
+      h('p', { class: 'hint', style: { padding: '12px 24px 16px', margin: 0, borderTop: '1.5px solid var(--line-soft)' } },
+        t('Klik item untuk melihat apa saja isinya. Ukuran adalah perkiraan berkas yang cocok dengan aturan pembersihan.')));
 
     const big = d.largest || [];
     clear(bigCard,

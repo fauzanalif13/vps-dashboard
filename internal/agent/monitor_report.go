@@ -580,6 +580,7 @@ func (a *Agent) scanStorage(ctx context.Context, withFiles bool) *Storage {
 			ID         string   `json:"Id"`
 			RepoTags   []string `json:"RepoTags"`
 			Size       int64    `json:"Size"`
+			SharedSize int64    `json:"SharedSize"`
 			Containers int64    `json:"Containers"`
 		} `json:"Images"`
 		Containers []struct {
@@ -596,8 +597,9 @@ func (a *Agent) scanStorage(ctx context.Context, withFiles bool) *Storage {
 			} `json:"UsageData"`
 		} `json:"Volumes"`
 		BuildCache []struct {
-			Size  int64 `json:"Size"`
-			InUse bool  `json:"InUse"`
+			Size   int64 `json:"Size"`
+			InUse  bool  `json:"InUse"`
+			Shared bool  `json:"Shared"`
 		} `json:"BuildCache"`
 	}
 	dctx, cancel := context.WithTimeout(ctx, 25*time.Second)
@@ -609,7 +611,14 @@ func (a *Agent) scanStorage(ctx context.Context, withFiles bool) *Storage {
 			st.Images.Count++
 			unused := im.Containers == 0
 			if unused {
-				st.Images.Reclaimable += im.Size
+				unique := im.Size
+				if im.SharedSize > 0 {
+					unique = im.Size - im.SharedSize
+					if unique < 0 {
+						unique = 0
+					}
+				}
+				st.Images.Reclaimable += unique
 			}
 			name := "<none>"
 			if len(im.RepoTags) > 0 && !isDangling(im.RepoTags) {
@@ -649,7 +658,7 @@ func (a *Agent) scanStorage(ctx context.Context, withFiles bool) *Storage {
 		for _, b := range df.BuildCache {
 			st.Build.Size += b.Size
 			st.Build.Count++
-			if !b.InUse {
+			if !b.InUse && !b.Shared {
 				st.Build.Reclaimable += b.Size
 			}
 		}

@@ -319,7 +319,7 @@ function tourSteps(ctx) {
       tips: [t('Gunakan untuk melihat kontainer mana yang paling boros memori/CPU.')],
     },
     {
-      icon: 'box', title: t('Docker'), where: t('Docker'), page: '#/docker', target: 'docker-tabs',
+      icon: 'box', title: t('Docker'), where: t('Docker'), page: '#/docker', target: 'docker-list',
       body: [
         t('Kelola container per proyek compose: start, stop, restart, jeda, lihat log, inspect, serta image, volume, dan network.'),
       ],
@@ -459,16 +459,18 @@ function openTour(ctx, startAt = 0) {
       if (closed || seq !== stepSeq) return;
       const el = document.querySelector('[data-tour="' + s.target + '"]');
       if (el) {
-        hlTarget = el;
-        if (!found) {
-          found = true;
+        // Scroll once when the target first appears (or reappears after the
+        // page was redrawn); on later ticks just follow its box.
+        if (hlTarget !== el) {
+          hlTarget = el;
           el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+          found = true;
         }
         placeSpot();
       }
       const elapsed = Date.now() - started;
       if (!found && elapsed < 6000) findT = setTimeout(attempt, 150);
-      else if (found && elapsed < 4000) findT = setTimeout(attempt, 350);
+      else if (found && elapsed < 10000) findT = setTimeout(attempt, 350);
     };
     // Let route() mount the destination page before looking for the target.
     findT = setTimeout(attempt, 60);
