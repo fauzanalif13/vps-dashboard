@@ -364,12 +364,13 @@ func (a *assistantService) runTurn(ctx context.Context, chatID, text, source, ac
 	return msg, nil
 }
 
-// waReply runs an AI Assistant turn coming from WhatsApp (/ai ...). The chat
-// is stored with id "wa-<phone>" so the dashboard can show and continue it.
-func (a *assistantService) waReply(ctx context.Context, phone, pushName, text string) string {
+// waReplyTurn runs an AI Assistant turn coming from WhatsApp (explicit /ai or
+// auto-routed plain messages). The chat is stored with id "wa-<phone>" so the
+// dashboard can show and continue it.
+func (a *assistantService) waReplyTurn(ctx context.Context, phone, pushName, text string) (AssistantMessage, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
-		return "Tulis pertanyaan setelah /ai. Contoh: /ai acara apa saja minggu ini?"
+		return AssistantMessage{Text: "Tulis pertanyaan setelah /ai. Contoh: /ai acara apa saja minggu ini?"}, nil
 	}
 	chatID := "wa-" + phone
 	a.store.ensureChat(chatID, "wa")
@@ -377,7 +378,12 @@ func (a *assistantService) waReply(ctx context.Context, phone, pushName, text st
 	if strings.TrimSpace(pushName) != "" {
 		actor += " (" + pushName + ")"
 	}
-	msg, err := a.runTurn(ctx, chatID, text, "wa", actor)
+	return a.runTurn(ctx, chatID, text, "wa", actor)
+}
+
+// waReply is the string-only form used by the explicit /ai command.
+func (a *assistantService) waReply(ctx context.Context, phone, pushName, text string) string {
+	msg, err := a.waReplyTurn(ctx, phone, pushName, text)
 	if err != nil && strings.TrimSpace(msg.Text) == "" {
 		return "Maaf, AI Assistant gagal: " + err.Error()
 	}

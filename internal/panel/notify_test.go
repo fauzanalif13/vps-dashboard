@@ -144,3 +144,58 @@ func TestBotAIStoreAndChats(t *testing.T) {
 		t.Fatal("clear all left messages")
 	}
 }
+
+func TestAssistantAutoRouting(t *testing.T) {
+	s, _ := newAssistantTestServer(t)
+	n := s.notify
+
+	cases := []struct {
+		text string
+		want bool
+	}{
+		{"Tes 123, apakah skrg kamu bisa akses google drive saya?", true},
+		{"daftar file di drive saya", true},
+		{"kalender saya minggu ini", true},
+		{"acara apa saja minggu ini", true},
+		{"rute ke kampus", true},
+		{"kirim whatsapp ke budi", true},
+		{"tambah penerima notifikasi", true},
+		{"berapa ram sekarang", false},
+		{"cek disk dan docker", false},
+		{"file backup di server", false},
+		{"jadwal backup kapan", false},
+		{"menu", false},
+		{"halo", false},
+	}
+	for _, c := range cases {
+		if got := n.shouldRouteToAssistant("6281234567890", c.text); got != c.want {
+			t.Errorf("shouldRouteToAssistant(%q) = %v, want %v", c.text, got, c.want)
+		}
+	}
+
+	// Follow-up in an assistant conversation stays with the assistant, while
+	// VPS questions and bot commands still go to the regular bot.
+	n.store.appendBotTurn("6281234567890",
+		BotChatMessage{TS: 1, Role: "user", Text: "daftar file di drive saya", Source: "assistant"},
+		BotChatMessage{TS: 2, Role: "assistant", Text: "Ada 3 file.", Source: "assistant"})
+	for _, c := range []struct {
+		text string
+		want bool
+	}{
+		{"yang pertama isinya apa", true},
+		{"berapa ram sekarang", false},
+		{"menu", false},
+		{"3", false},
+	} {
+		if got := n.shouldRouteToAssistant("6281234567890", c.text); got != c.want {
+			t.Errorf("follow-up shouldRouteToAssistant(%q) = %v, want %v", c.text, got, c.want)
+		}
+	}
+
+	// After a regular bot reply, plain chit-chat goes back to the regular bot.
+	n.store.appendBotTurn("6281234567890",
+		BotChatMessage{TS: 3, Role: "assistant", Text: "RAM aman.", Source: "ai"})
+	if n.shouldRouteToAssistant("6281234567890", "halo lagi") {
+		t.Error("plain message after regular bot reply should not route to assistant")
+	}
+}

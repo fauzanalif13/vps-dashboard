@@ -182,6 +182,126 @@ func hasAny(s string, words ...string) bool {
 	return false
 }
 
+// hasToken reports whether any of words appears as a whole word in s
+// (s is expected to come from normalizeText).
+func hasToken(s string, words ...string) bool {
+	fields := strings.Fields(s)
+	if len(fields) == 0 || len(words) == 0 {
+		return false
+	}
+	set := make(map[string]bool, len(words))
+	for _, w := range words {
+		set[w] = true
+	}
+	for _, f := range fields {
+		if set[f] {
+			return true
+		}
+	}
+	return false
+}
+
+// ---------- AI Assistant auto-routing untuk pesan WhatsApp biasa ----------
+
+var (
+	// Topik yang jelas milik AI Assistant (Google, Drive, Calendar, Maps).
+	assistantGoogleTokens = []string{
+		"drive", "gdrive", "google", "kalender", "calendar", "gcalendar",
+		"spreadsheet", "spreadsheets", "gsheet", "gsheets", "gdocs", "docs",
+		"maps", "map", "rute", "route", "geocode", "peta",
+	}
+	// Kata kunci jadwal/acara yang juga milik Assistant, kecuali konteksnya VPS.
+	assistantScheduleTokens = []string{
+		"agenda", "acara", "event", "events", "meeting", "rapat", "jadwal", "schedule",
+	}
+	// Kata umum dokumen/berkas yang baru dianggap Assistant bila bukan konteks VPS.
+	assistantWeakTokens = []string{
+		"folder", "folders", "dokumen", "document", "documents", "berkas",
+		"file", "files", "sheet", "sheets", "lokasi", "location",
+		"alamat", "address", "directions", "arah",
+	}
+	// Ciri pertanyaan/operasi VPS yang tetap ditangani bot biasa (Jarvis).
+	vpsStrongTokens = []string{
+		"monitoring", "monitor", "resource", "resources", "ram", "memori", "memory",
+		"cpu", "load", "disk", "penyimpanan", "storage", "kapasitas",
+		"backup", "cadangan", "docker", "container", "containers", "kontainer",
+		"terminal", "sesi", "progres", "progress", "claude", "vps", "server",
+		"uptime", "swap",
+	}
+	assistantActionTokens = []string{
+		"kirim", "kirimkan", "tambah", "tambahkan", "buat", "buatkan", "bikin",
+		"hapus", "hapuskan", "ubah", "ganti", "gantikan", "set", "setel",
+		"matikan", "nonaktifkan", "aktifkan", "hidupkan", "simpan", "daftarkan",
+		"send", "add", "create", "delete", "update", "edit", "remove",
+	}
+	assistantTargetTokens = []string{
+		"whatsapp", "wa", "notifikasi", "notif", "penerima", "kategori",
+		"template", "bot", "gateway", "nomor",
+	}
+	botCommandTokens = []string{"menu", "bantuan", "help", "start", "ping"}
+)
+
+// assistantContext reports whether a normalized message is about the AI
+// Assistant's capabilities (Google Drive/Calendar/Maps or Notifikasi/WhatsApp
+// administration) rather than general VPS chat.
+func assistantContext(norm string) bool {
+	if hasToken(norm, assistantGoogleTokens...) {
+		return true
+	}
+	vps := hasToken(norm, vpsStrongTokens...)
+	if hasToken(norm, assistantScheduleTokens...) && !vps {
+		return true
+	}
+	if hasToken(norm, assistantWeakTokens...) && !vps {
+		return true
+	}
+	if !vps && hasToken(norm, assistantActionTokens...) {
+		if hasToken(norm, assistantTargetTokens...) || hasAny(norm, "kirim pesan", "kirim wa", "send message") {
+			return true
+		}
+	}
+	return false
+}
+
+func (n *notifyService) assistantAvailable() bool {
+	return n.s != nil && n.s.assistant != nil && n.s.feats.has("assistant")
+}
+
+// lastBotReplyWasAssistant reports whether the bot's previous answer in this
+// chat was produced by the AI Assistant.
+func (n *notifyService) lastBotReplyWasAssistant(chatKey string) bool {
+	hist := n.store.botChat(chatKey)
+	for i := len(hist) - 1; i >= 0; i-- {
+		if hist[i].Role == "assistant" {
+			return hist[i].Source == "assistant"
+		}
+	}
+	return false
+}
+
+// shouldRouteToAssistant decides whether a plain (non-command) WhatsApp
+// message should be handled by the AI Assistant instead of the regular VPS
+// bot: when the topic needs assistant tools, or as a follow-up in a
+// conversation the assistant has been handling. Explicit bot commands and
+// VPS questions stay with the regular bot.
+func (n *notifyService) shouldRouteToAssistant(chatKey, text string) bool {
+	if !n.assistantAvailable() {
+		return false
+	}
+	norm := normalizeText(text)
+	if assistantContext(norm) {
+		return true
+	}
+	if hasToken(norm, vpsStrongTokens...) || hasToken(norm, botCommandTokens...) {
+		return false
+	}
+	// Numeric menu shortcuts ("1".."7") belong to the regular bot.
+	if len(norm) == 1 && norm[0] >= '1' && norm[0] <= '7' {
+		return false
+	}
+	return n.lastBotReplyWasAssistant(chatKey)
+}
+
 type botContainerTop struct {
 	Name     string  `json:"name"`
 	CPU      float64 `json:"cpu"`
@@ -255,10 +375,10 @@ func (n *notifyService) botReply(ctx context.Context, chatID, phone, pushName, b
 			Reply: n.handleTerminalForward(ctx, rawTrim, server, bot),
 		}
 	} else if lowerRaw == "/ai" || strings.HasPrefix(lowerRaw, "/ai ") {
-		// Jembatan ke AI Assistant: memakai sesi WhatsApp yang sama dengan
-		// Notifikasi; percakapannya juga muncul di menu AI Assistant.
-		res = botGenResult{Intent: "assistant", Source: "ai"}
-		if n.s.assistant == nil || !n.s.feats.has("assistant") {
+		// Jembatan ke AI Assistant (eksplisit): memakai sesi WhatsApp yang sama
+		// dengan Notifikasi; percakapannya juga muncul di menu AI Assistant.
+		res = botGenResult{Intent: "assistant", Source: "assistant"}
+		if !n.assistantAvailable() {
 			res.Reply = "AI Assistant belum diaktifkan di dashboard ini."
 		} else {
 			q := strings.TrimSpace(rawTrim[3:])
@@ -267,6 +387,18 @@ func (n *notifyService) botReply(ctx context.Context, chatID, phone, pushName, b
 				res.Reply = "*AI Assistant*\n" + res.Reply
 			}
 		}
+	} else if n.shouldRouteToAssistant(phone, text) {
+		// Pesan biasa yang konteksnya butuh AI Assistant (Google Drive/Calendar/
+		// Maps, aksi Notifikasi/WhatsApp, atau lanjutan percakapan asisten)
+		// langsung ditangani AI Assistant tanpa perlu mengetik /ai.
+		res = botGenResult{Intent: "assistant", Source: "assistant"}
+		msg, err := n.s.assistant.waReplyTurn(ctx, phone, pushName, text)
+		rep := strings.TrimSpace(msg.Text)
+		if err != nil && rep == "" {
+			rep = "Maaf, AI Assistant gagal: " + err.Error()
+		}
+		res.Reply = rep
+		res.Model = msg.Model
 	} else {
 		res = n.botGenerate(ctx, bot, phone, pushName, text)
 	}
