@@ -518,6 +518,9 @@ func decode(r *http.Request, v any) error {
 
 // note writes a panel event into the agent's audit chain.
 func (s *Server) note(r *http.Request, actor, action, target, result, detail string) {
+	if s.agent == nil {
+		return
+	}
 	b, _ := json.Marshal(map[string]string{"action": action, "target": target, "result": result, "detail": detail})
 	req, err := http.NewRequest(http.MethodPost, wire.AgentBase+"audit.note", bytes.NewReader(b))
 	if err != nil {
