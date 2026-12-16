@@ -16,7 +16,16 @@ import docs from './pages/docs.js';
 import notifyPage from './pages/notify.js';
 
 const root = document.getElementById('root');
-const state = { user: null, cleanup: null, collapsed: localStorage.getItem('vd.collapsed') === '1' };
+const AUTHOR = 'Fauzan Alif Anwar';
+const state = { user: null, features: null, cleanup: null, collapsed: localStorage.getItem('vd.collapsed') === '1' };
+
+// Komponen yang dipilih saat pemasangan (VD_FEATURES). Menu yang tidak
+// dipilih tidak muncul di sidebar dan rutenya dialihkan ke Ringkasan.
+const featureOn = (id) => {
+  if (id === 'overview' || id === 'settings') return true;
+  if (!Array.isArray(state.features)) return true;
+  return state.features.includes(id);
+};
 
 const NAV = [
   ['Platform', [
@@ -81,7 +90,8 @@ export function go(hash) { location.hash = hash; }
 function authShell(...kids) {
   return h('div', { class: 'auth' }, h('div', { class: 'card authcard' },
     h('div', { class: 'authtop' }, h('div', { class: 'brand', style: { padding: 0 } }, h('img', { src: '/assets/logo.svg', alt: '' }), h('div', null, h('b', null, 'VPS Dashboard'), h('small', null, t('Panel server pribadi')))), langSwitch()),
-    ...kids));
+    ...kids,
+    h('div', { class: 'authfoot' }, t('Selamat datang di VPS Dashboard'), ' · by ', h('b', null, AUTHOR))));
 }
 
 function errorLine() { return h('p', { class: 'bad', role: 'alert', hidden: true, style: { margin: 0, fontWeight: 700 } }); }
@@ -194,10 +204,13 @@ function buildShell() {
   const side = h('nav', { class: 'side', 'aria-label': t('Menu utama') },
     h('a', { class: 'brand', href: '#/overview' }, h('img', { src: '/assets/logo.svg', alt: '' }), h('div', null, h('b', null, 'VPS Dashboard'), h('small', { id: 'srvname' }, t('Panel server')))),
     NAV.map(([label, items]) => {
-      const vis = items.filter((it) => can(u, it[3]));
+      const vis = items.filter((it) => can(u, it[3]) && featureOn(it[0]));
       if (!vis.length) return null;
       return [h('div', { class: 'navlabel' }, t(label)), vis.map(([id, name, ic]) => (navEls[id] = h('a', { class: 'nav', href: '#/' + id, title: t(name) }, icon(ic, 19), h('span', null, t(name)))))];
-    }));
+    }),
+    h('div', { class: 'sidefoot', title: 'by ' + AUTHOR },
+      h('span', { class: 'wm' }, '◆ by ', h('b', null, AUTHOR)),
+      h('span', { class: 'wmsub' }, t('Pembuat dashboard'))));
   const menuWrap = h('div', { class: 'rel' });
   let menuOpen = false;
   const closeMenu = () => { menuOpen = false; menuWrap.querySelector('.menu')?.remove(); document.removeEventListener('click', outside); };
@@ -241,7 +254,7 @@ function buildShell() {
   const TABS = [['overview', 'Ringkasan', 'grid'], ['monitor', 'Source Monitoring', 'monitor'], ['docker', 'Docker', 'box'], ['terminal', 'Terminal', 'terminal']];
   const tabEls = {};
   const tabbar = h('nav', { class: 'tabbar', 'aria-label': t('Navigasi cepat') },
-    TABS.filter(([id]) => navEls[id]).map(([id, name, ic]) => (tabEls[id] = h('a', { class: 'tab', href: '#/' + id }, icon(ic, 22), h('span', null, id === 'monitor' ? t('Monitoring') : t(name))))),
+    TABS.filter(([id]) => navEls[id] && featureOn(id)).map(([id, name, ic]) => (tabEls[id] = h('a', { class: 'tab', href: '#/' + id }, icon(ic, 22), h('span', null, id === 'monitor' ? t('Monitoring') : t(name))))),
     h('button', { class: 'tab', type: 'button', onclick: () => { app.classList.add('open'); scrim.hidden = false; } }, icon('menu', 22), h('span', null, t('Menu'))));
   app.append(side, scrim, main, tabbar);
   side.addEventListener('click', (e) => { if (e.target.closest('a')) { app.classList.remove('open'); scrim.hidden = true; } });
@@ -262,7 +275,7 @@ function route() {
   const r = parseRoute();
   let found = null;
   for (const [, items] of NAV) for (const it of items) if (it[0] === r.page) found = it;
-  if (!found || !can(state.user, found[3])) { if (r.page !== 'overview') return go('#/overview'); found = NAV[0][1][0]; }
+  if (!found || !can(state.user, found[3]) || !featureOn(found[0])) { if (r.page !== 'overview') return go('#/overview'); found = NAV[0][1][0]; }
   for (const [id, el] of Object.entries(shell.navEls)) el.classList.toggle('on', id === found[0]);
   for (const [id, el] of Object.entries(shell.tabEls)) el.classList.toggle('on', id === found[0]);
   document.getElementById('root').dataset.page = found[0];
@@ -284,12 +297,19 @@ function start() {
   shell = null;
   if (!location.hash) location.hash = '#/overview';
   route();
+  try {
+    if (!sessionStorage.getItem('vd.welcome')) {
+      sessionStorage.setItem('vd.welcome', '1');
+      setTimeout(() => toast(t('Selamat datang, {name}!', { name: state.user.username })), 350);
+    }
+  } catch { /* storage blocked */ }
 }
 
 async function boot() {
   try {
     const s = await api('/api/state');
     if (s.setup) return renderSetup();
+    state.features = Array.isArray(s.features) ? s.features : null;
     if (!s.user) return renderLogin();
     state.user = s.user;
     start();

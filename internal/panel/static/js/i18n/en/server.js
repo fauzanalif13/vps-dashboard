@@ -1,6 +1,8 @@
 // English strings for server (Go panel/agent messages). Key = the exact Indonesian
 // message. Messages with values in them are matched by __patterns (first hit wins).
 export default {
+  // fitur yang dinonaktifkan saat pemasangan
+  'fitur ini tidak diaktifkan saat pemasangan': 'this feature was not enabled during setup',
   // agent core
   'kesalahan internal agent': 'internal agent error',
   'aksi tidak dikenal': 'unknown action',

@@ -10,6 +10,9 @@ export default {
   'Masuk sebagai ': 'Signed in as ', 'Mode terang': 'Light mode', 'Mode gelap': 'Dark mode', 'Pasang aplikasi': 'Install app',
   'Akun saya': 'My account', 'Keluar': 'Sign out', 'Buka/tutup menu': 'Open/close menu',
   'Tidak ada koneksi. Menunggu jaringan/Tailscale…': 'No connection. Waiting for the network/Tailscale…',
+  'Selamat datang di VPS Dashboard': 'Welcome to VPS Dashboard',
+  'Selamat datang, {name}!': 'Welcome, {name}!',
+  'Pembuat dashboard': 'Dashboard author',
   'Sesi berakhir. Silakan masuk lagi.': 'Your session ended. Please sign in again.',
   // sign-in, setup, 2FA
   'Panel server pribadi': 'Personal server panel',
