@@ -1,8 +1,10 @@
 # VPS Dashboard
 
-Dashboard mandiri untuk mengelola **file, container Docker, database Postgres, backup, dan terminal** di VPS yang sudah berjalan. Arsitekturnya mengikuti [Josjis](https://github.com/mroyyan/josjis): panel web tanpa hak istimewa + agent dengan daftar aksi tertutup.
+Dashboard mandiri untuk mengelola **file, container Docker, database Postgres, backup, terminal, Claude Code, dan notifikasi WhatsApp** di VPS yang sudah berjalan. Arsitekturnya mengikuti [Josjis](https://github.com/mroyyan/josjis): panel web tanpa hak istimewa + agent dengan daftar aksi tertutup.
 
-Satu binary Go, UI HTML/CSS/JS tanpa framework, dan Docker Compose untuk menjalankannya. Tersedia sebagai paket npm sehingga VPS baru bisa disiapkan dengan satu perintah.
+Satu binary Go, UI HTML/CSS/JS tanpa framework, dan Docker Compose untuk menjalankannya. Tersedia sebagai paket npm sehingga VPS baru bisa disiapkan dengan satu perintah. Bisa dipasang sebagai **PWA** di HP (tampilan mobile + bottom tabbar) dan tersedia dalam **Bahasa Indonesia / English**.
+
+> **Remote work lewat chat WhatsApp:** aktifkan menu Notifikasi untuk memantau VPS, menerima peringatan, dan mengirim perintah langsung ke terminal atau sesi Claude Code dari chat WA (`!lanjutkan`, `!#2 teks`, `!baru claude`). Lihat [Notifikasi WhatsApp](#notifikasi-whatsapp-wa-go) dan [share-via-wa.md](share-via-wa.md).
 
 ## Pasang cepat (VPS baru)
 
@@ -129,18 +131,21 @@ vpsdash setup --dry-run                   # tulis file, jangan jalankan Docker
 | Menu | Isi |
 |---|---|
 | Ringkasan | CPU, memori, disk, jaringan, proses, I/O, spesifikasi host, grafik 24 jam, container bermasalah, backup terakhir, tur cepat untuk pengguna baru |
-| Notifikasi | Catatan kegiatan VPS (container, backup, progres, sumber daya, terminal, Claude Code), notifikasi WhatsApp via wa-go, kategori & template pesan, penerima, jam tenang, bot asisten WA, serta forward pesan WA langsung ke terminal/Claude Code dengan awalan `!` |
+| Notifikasi | Catatan kegiatan VPS (container, backup, progres, sumber daya, terminal, Claude Code), notifikasi WhatsApp via wa-go, kategori & template pesan, penerima, jam tenang, bot asisten WA, serta forward pesan WA langsung ke terminal/Claude Code dengan awalan `!` (**remote work via chat WA**) |
+| Source Monitoring | Riwayat resource VPS 1 jam–30 hari (CPU, memori, disk, jaringan, pemakaian per container, konsumen storage terbesar), insight otomatis, dan ekspor laporan PDF |
 | Docker | Container per proyek compose; start/stop/restart/jeda; log; detail; image, volume, network |
-| File | Folder yang diizinkan; buka/edit, upload drag & drop, unduh (folder jadi zip), buat, ganti nama, pindah, salin, hapus, chmod, kompres/ekstrak, cari |
+| Berkas | Folder yang diizinkan; buka/edit, upload drag & drop, unduh (folder jadi zip), buat, ganti nama, pindah, salin, hapus, chmod, kompres/ekstrak, cari |
+| Pembersihan | Analisis disk: cache APT/npm, log lama, `/tmp`, Trash, upload lama, image/container/volume/cache Docker; hapus dengan konfirmasi |
 | Database | Postgres ditemukan otomatis; daftar database/tabel; telusuri baris; query SQL (baca-saja bawaan); dump `.sql.gz` |
 | Backup | Jadwal harian/mingguan/manual untuk database, folder, atau semua data sekaligus (semua database + semua folder dalam satu arsip); tombol **Backup sekarang** untuk backup manual sekali jalan dengan progres (jeda/lanjutkan) dan unduh otomatis ke perangkat tanpa disimpan di VPS; retensi; unduh/hapus |
 | Pulihkan | Admin: pulihkan backup dari VPS ini — database (.sql.gz), folder (.tar.gz), atau arsip lengkap (database + folder), termasuk upload file backup dari perangkat; hanya file bertanda tangan HMAC kunci VPS ini yang diterima; konfirmasi ketik ulang |
-| Cleaning | Analisis disk: cache APT/npm, log lama, `/tmp`, Trash, upload lama, image/container/volume/cache Docker; hapus dengan konfirmasi |
 | Terminal | Shell asli sebagai user Anda + sesi Claude Code satu klik; beberapa tab; sesi tetap jalan saat browser ditutup; upload gambar |
 | AI Router | Kelola `~/ai-router` (OmniRoute), pilih provider/model Claude Code, lihat pemakaian AI (opsional) |
 | Aktivitas | Audit log berantai SHA-256 dengan verifikasi |
 | Dokumentasi | Panduan singkat di dalam aplikasi |
 | Pengaturan | Nama server, sesi & kunci login, folder & batas file, container dilindungi, DB, backup, pengguna & peran, 2FA |
+
+Tampilan juga mendukung **mode gelap/terang**, pilihan bahasa **ID/EN**, dan **PWA** (install ke home screen HP; tombol Menu & tab cepat Ringkasan / Monitoring / Docker / Terminal di bagian bawah).
 
 **Peran:** Viewer (Ringkasan, Notifikasi ringkasan & kegiatan, Docker, AI Router, Dokumentasi) · Operator (+ File, Cleaning, Database, Backup) · Admin (+ Terminal, Pulihkan, Aktivitas, pengguna, pengaturan, konfigurasi Notifikasi & Bot WA).
 
