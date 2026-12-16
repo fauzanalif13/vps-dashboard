@@ -37,6 +37,7 @@ type backupRunner struct {
 	a     *Agent
 	mu    sync.Mutex
 	state map[string]*jobState
+	rst   restoreState
 	path  string
 }
 
@@ -120,6 +121,9 @@ func (b *backupRunner) loop(ctx context.Context) {
 			return
 		case <-t.C:
 		}
+		if b.restoreRunning() {
+			continue
+		}
 		now := time.Now()
 		for _, j := range b.a.cfg.get().Jobs {
 			due := scheduled(j, now)
@@ -145,7 +149,7 @@ func (b *backupRunner) start(j BackupJob, by string) bool {
 		s = &jobState{}
 		b.state[j.ID] = s
 	}
-	if s.Running {
+	if s.Running || b.rst.Running {
 		b.mu.Unlock()
 		return false
 	}
@@ -194,8 +198,15 @@ func (b *backupRunner) run(ctx context.Context, j BackupJob) (string, int64, err
 		return "", 0, fmt.Errorf("ruang disk tinggal %s, di bawah batas minimum %s", humanBytes(int64(free)), humanBytes(cfg.MinFreeBytes))
 	}
 	ext := ".sql.gz"
-	if j.Kind == "files" {
+	if j.Kind == "files" || j.Kind == "full" {
 		ext = ".tar.gz"
+	}
+	var fullPlan fullManifest
+	if j.Kind == "full" {
+		fullPlan, err = b.a.fullPlan(ctx)
+		if err != nil {
+			return "", 0, err
+		}
 	}
 	name := j.ID + "__" + time.Now().Format("20060102-150405") + ext
 	pr, pw := io.Pipe()
@@ -206,6 +217,8 @@ func (b *backupRunner) run(ctx context.Context, j BackupJob) (string, int64, err
 			err = b.a.pgDumpTo(ctx, j.Server, j.Database, pw)
 		case "files":
 			err = b.tarFiles(ctx, j, pw)
+		case "full":
+			err = b.a.writeFullArchive(ctx, root, fullPlan, pw)
 		}
 		pw.CloseWithError(err)
 	}()
@@ -328,7 +341,7 @@ func (a *Agent) registerBackups() {
 	a.register(
 		&Action{Name: "backups.list", Min: wire.RoleOperator, Run: func(c *Call, p json.RawMessage) (any, error) {
 			cfg := a.cfg.get()
-			res := map[string]any{"dir": cfg.BackupDir, "jobs": cfg.Jobs, "state": a.backups.snapshot(), "files": []backupFile{}, "minFree": cfg.MinFreeBytes}
+			res := map[string]any{"dir": cfg.BackupDir, "jobs": cfg.Jobs, "state": a.backups.snapshot(), "restore": a.backups.restoreSnapshot(), "files": []backupFile{}, "minFree": cfg.MinFreeBytes}
 			root, dir, err := a.backups.openDir()
 			if err != nil {
 				res["error"] = err.Error()
@@ -349,6 +362,9 @@ func (a *Agent) registerBackups() {
 				}
 				if err := decode(p, &q); err != nil {
 					return nil, err
+				}
+				if a.backups.restoreRunning() {
+					return nil, conflict("pemulihan sedang berjalan; tunggu sampai selesai")
 				}
 				for _, j := range a.cfg.get().Jobs {
 					if j.ID == q.ID {
@@ -446,6 +462,7 @@ func (a *Agent) registerBackups() {
 				})
 			}},
 	)
+	a.register(a.restoreActions()...)
 }
 
 func (a *Agent) registerSettings() {

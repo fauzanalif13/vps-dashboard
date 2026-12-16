@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"archive/tar"
 	"bytes"
 	"context"
 	"encoding/binary"
@@ -185,4 +186,54 @@ func (d *Docker) Exec(ctx context.Context, ctr string, cmd, env []string, out io
 		return -1, stderr.buf.String(), err
 	}
 	return info.ExitCode, stderr.buf.String(), nil
+}
+
+// PutFile copies one regular file (size bytes from r) into dir inside a
+// container using Docker's archive endpoint. The tar stream is built on the
+// fly, so large database dumps are never held in memory.
+func (d *Docker) PutFile(ctx context.Context, ctr, dir, name string, size int64, r io.Reader, mode int64) error {
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\\x00") {
+		return bad("nama file sementara tidak valid")
+	}
+	pr, pw := io.Pipe()
+	go func() {
+		tw := tar.NewWriter(pw)
+		err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeReg, Name: name, Mode: mode, Size: size, ModTime: time.Now().UTC()})
+		if err == nil {
+			var n int64
+			n, err = io.CopyN(tw, r, size)
+			if err == nil && n != size {
+				err = io.ErrUnexpectedEOF
+			}
+		}
+		if err == nil {
+			err = tw.Close()
+		}
+		pw.CloseWithError(err)
+	}()
+	q := url.Values{"path": {dir}}.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, d.base+"/containers/"+url.PathEscape(ctr)+"/archive?"+q, pr)
+	if err != nil {
+		pr.Close()
+		return err
+	}
+	req.Header.Set("Content-Type", "application/x-tar")
+	resp, err := d.c.Do(req)
+	if err != nil {
+		return fmt.Errorf("docker tidak bisa dihubungi: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		var e struct {
+			Message string `json:"message"`
+		}
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		_ = json.Unmarshal(b, &e)
+		if e.Message == "" {
+			e.Message = strings.TrimSpace(string(b))
+		}
+		return &Error{Status: 502, Msg: "docker: " + e.Message}
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	return nil
 }

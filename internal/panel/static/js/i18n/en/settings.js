@@ -64,7 +64,7 @@ export default {
   'Peran': 'Roles',
   'Melihat ringkasan, daftar container, image dan volume.': 'View the overview and the lists of containers, images and volumes.',
   'Viewer + log & detail container, start/stop/restart (kecuali yang dilindungi), membaca dan mengunduh file, menjelajah database dengan query baca-saja, menjalankan backup.': 'Viewer + container logs & details, start/stop/restart (except protected ones), read and download files, browse databases with read-only queries, run backups.',
-  'Semua: mengubah file, container dilindungi, query tulis, dump & unduh backup, pengaturan, pengguna, log aktivitas.': 'Everything: edit files, protected containers, write queries, dump & download backups, settings, users, activity log.',
+  'Semua: mengubah file, container dilindungi, query tulis, dump & unduh backup, pulihkan backup, pengaturan, pengguna, log aktivitas.': 'Everything: edit files, protected containers, write queries, dump & download backups, restore backups, settings, users, activity log.',
   'Tambah pengguna': 'Add user',
   'Nama': 'Name',
   'Terakhir aktif': 'Last active',

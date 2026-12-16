@@ -30,7 +30,7 @@ type DBServer struct {
 type BackupJob struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
-	Kind     string `json:"kind"` // postgres | files
+	Kind     string `json:"kind"` // postgres | files | full
 	Server   string `json:"server,omitempty"`
 	Database string `json:"database,omitempty"`
 	Root     string `json:"root,omitempty"`
@@ -225,8 +225,10 @@ func (c *Config) validateJob(j *BackupJob) error {
 			return fmt.Errorf("backup %s: %v", j.Name, err)
 		}
 		j.Server, j.Database = "", ""
+	case "full":
+		j.Server, j.Database, j.Root, j.Path = "", "", "", ""
 	default:
-		return fmt.Errorf("backup %s: jenis harus postgres atau files", j.Name)
+		return fmt.Errorf("backup %s: jenis harus postgres, files atau full", j.Name)
 	}
 	switch j.Schedule {
 	case "off":

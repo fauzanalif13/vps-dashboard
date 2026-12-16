@@ -11,6 +11,7 @@ import common from './i18n/en/common.js';
 import overview from './i18n/en/overview.js';
 import activity from './i18n/en/activity.js';
 import backups from './i18n/en/backups.js';
+import restore from './i18n/en/restore.js';
 import clean from './i18n/en/clean.js';
 import docker from './i18n/en/docker.js';
 import files from './i18n/en/files.js';
@@ -22,7 +23,7 @@ import docs from './i18n/en/docs.js';
 import server from './i18n/en/server.js';
 import monitor from './i18n/en/monitor.js';
 
-const EN = Object.assign({}, common, overview, activity, backups, clean, docker, files, db, terminal, airouter, settings, docs, server, monitor);
+const EN = Object.assign({}, common, overview, activity, backups, restore, clean, docker, files, db, terminal, airouter, settings, docs, server, monitor);
 
 const LANGS = ['id', 'en'];
 let lang = 'id';

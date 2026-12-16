@@ -132,7 +132,8 @@ vpsdash setup --dry-run                   # tulis file, jangan jalankan Docker
 | Docker | Container per proyek compose; start/stop/restart/jeda; log; detail; image, volume, network |
 | File | Folder yang diizinkan; buka/edit, upload drag & drop, unduh (folder jadi zip), buat, ganti nama, pindah, salin, hapus, chmod, kompres/ekstrak, cari |
 | Database | Postgres ditemukan otomatis; daftar database/tabel; telusuri baris; query SQL (baca-saja bawaan); dump `.sql.gz` |
-| Backup | Jadwal harian/mingguan/manual untuk database atau folder; retensi; unduh/hapus |
+| Backup | Jadwal harian/mingguan/manual untuk database, folder, atau semua data sekaligus (semua database + semua folder dalam satu arsip); retensi; unduh/hapus |
+| Pulihkan | Admin: pulihkan backup dari VPS ini — database (.sql.gz), folder (.tar.gz), atau arsip lengkap (database + folder); konfirmasi ketik ulang |
 | Cleaning | Analisis disk: cache APT/npm, log lama, `/tmp`, Trash, upload lama, image/container/volume/cache Docker; hapus dengan konfirmasi |
 | Terminal | Shell asli sebagai user Anda + sesi Claude Code satu klik; beberapa tab; sesi tetap jalan saat browser ditutup; upload gambar |
 | AI Router | Kelola `~/ai-router` (OmniRoute), pilih provider/model Claude Code, lihat pemakaian AI (opsional) |
@@ -140,7 +141,7 @@ vpsdash setup --dry-run                   # tulis file, jangan jalankan Docker
 | Dokumentasi | Panduan singkat di dalam aplikasi |
 | Pengaturan | Nama server, sesi & kunci login, folder & batas file, container dilindungi, DB, backup, pengguna & peran, 2FA |
 
-**Peran:** Viewer (Ringkasan, Docker, AI Router, Dokumentasi) · Operator (+ File, Cleaning, Database, Backup) · Admin (+ Terminal, Aktivitas, pengguna, pengaturan).
+**Peran:** Viewer (Ringkasan, Docker, AI Router, Dokumentasi) · Operator (+ File, Cleaning, Database, Backup) · Admin (+ Terminal, Pulihkan, Aktivitas, pengguna, pengaturan).
 
 ## Konfigurasi `.env`
 
@@ -238,7 +239,7 @@ vpsdash up
 vpsdash token
 ```
 
-Pengaturan dan audit log tetap aman di volume agent. Memulihkan backup Postgres:
+Pengaturan dan audit log tetap aman di volume agent. Gunakan menu **Pulihkan** di dashboard (admin) untuk memulihkan file backup dari folder backup. Restore database memakai database sementara lalu mengganti nama setelah berhasil, sehingga dump yang rusak tidak mengosongkan database lama. Alternatif manual:
 
 ```sh
 gunzip -c ~/backups/vpsdash/FILE.sql.gz | docker exec -i <db-container> psql -U <user> -d <database>

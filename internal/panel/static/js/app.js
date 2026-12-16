@@ -6,6 +6,7 @@ import docker from './pages/docker.js';
 import files from './pages/files.js';
 import databases from './pages/db.js';
 import backups from './pages/backups.js';
+import restore from './pages/restore.js';
 import activity from './pages/activity.js';
 import settings from './pages/settings.js';
 import terminal from './pages/terminal.js';
@@ -29,6 +30,7 @@ const NAV = [
   ]],
   ['Data', [
     ['backups', 'Backup¦menu', 'archive', 'operator', backups],
+    ['restore', 'Pulihkan¦menu', 'restore', 'admin', restore],
   ]],
   ['Admin', [
     ['activity', 'Aktivitas', 'activity', 'admin', activity],

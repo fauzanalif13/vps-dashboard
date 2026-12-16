@@ -166,7 +166,7 @@ function users(el, ctx) {
     h('dl', { class: 'kv', style: { marginTop: '14px' } },
       h('dt', null, 'Viewer'), h('dd', null, t('Melihat ringkasan, daftar container, image dan volume.')),
       h('dt', null, 'Operator'), h('dd', null, t('Viewer + log & detail container, start/stop/restart (kecuali yang dilindungi), membaca dan mengunduh file, menjelajah database dengan query baca-saja, menjalankan backup.')),
-      h('dt', null, 'Admin'), h('dd', null, t('Semua: mengubah file, container dilindungi, query tulis, dump & unduh backup, pengaturan, pengguna, log aktivitas.')))));
+      h('dt', null, 'Admin'), h('dd', null, t('Semua: mengubah file, container dilindungi, query tulis, dump & unduh backup, pulihkan backup, pengaturan, pengguna, log aktivitas.')))));
   const load = async () => {
     clear(card, loading());
     let r;

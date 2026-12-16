@@ -23,7 +23,7 @@ const buildSections = () => [
       table([t('Peran'), t('Bisa')], [
         [t('Viewer'), t('Melihat Ringkasan, Docker, AI Router, Dokumentasi.')],
         [t('Operator'), t('File, Cleaning, Database, Backup, switch router, lihat pemakaian AI.')],
-        [t('Admin'), t('Terminal, Aktivitas, kelola pengguna, ubah model Claude Code, pengaturan panel.')],
+        [t('Admin'), t('Terminal, Aktivitas, Pulihkan backup, kelola pengguna, ubah model Claude Code, pengaturan panel.')],
       ]),
       p(t('Aktifkan 2FA dan cabut sesi lama di '), h('b', null, t('Pengaturan → Akun')), '.'),
     ],
@@ -79,9 +79,10 @@ const buildSections = () => [
         li(h('b', null, t('File')), t(': folder Home (diatur di Pengaturan), Docker volumes, dan Sertifikat. Dua yang terakhir hanya-baca.')),
         li(t('Operasi: buat, upload, unduh, ganti nama, salin, hapus, chmod, kompres/ekstrak, cari. Editor hingga 2 MB.')),
         li(h('b', null, t('Cleaning')), t(': Docker (image/cache/container berhenti), cache apt/npm, trash, file sementara, log. Tidak ada yang dihapus tanpa konfirmasi.')),
-        li(h('b', null, t('Backup')), t(': jadwal harian/mingguan atau manual, untuk Postgres atau folder (tar.gz). Hasil bisa diunduh.')),
+        li(h('b', null, t('Backup')), t(': jadwal harian/mingguan atau manual, untuk Postgres, folder, atau semua data sekaligus (semua database + semua folder dalam satu .tar.gz). Hasil bisa diunduh.')),
+        li(h('b', null, t('Pulihkan')), t(': menu khusus admin untuk memulihkan file backup dari VPS ini: database .sql.gz, folder .tar.gz, atau arsip lengkap. Database dipulihkan lewat database sementara; file dengan nama sama ditimpa.')),
       ),
-      p(t('Untuk restore: unduh file backup, lalu pulihkan saat sepi. Uji dulu di database/folder percobaan.')),
+      p(t('Uji dulu pemulihan di database/folder percobaan. Hentikan container yang memakai Docker volume sebelum memulihkan volume.')),
     ],
   },
   {

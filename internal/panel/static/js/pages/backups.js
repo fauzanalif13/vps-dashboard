@@ -43,7 +43,7 @@ export default function backups(el, ctx) {
           const s = st[j.id] || {};
           return h('tr', null,
             h('td', null, h('b', null, j.name), h('div', { class: 'mono faint', style: { fontSize: '12px' } }, j.id)),
-            h('td', null, h('span', { class: 'badge' }, j.kind === 'postgres' ? 'Postgres' : t('Folder')), ' ', h('span', { class: 'mono' }, j.kind === 'postgres' ? `${j.server} / ${j.database}` : `${j.root}:${j.path || '/'}`)),
+            h('td', null, h('span', { class: 'badge' }, j.kind === 'postgres' ? 'Postgres' : j.kind === 'full' ? t('Lengkap') : t('Folder')), ' ', h('span', { class: 'mono' }, j.kind === 'postgres' ? `${j.server} / ${j.database}` : j.kind === 'full' ? t('Semua database + semua folder') : `${j.root}:${j.path || '/'}`)),
             h('td', { class: 'nowrap' }, schedText(j)),
             h('td', { class: 'num' }, j.keep),
             h('td', null, s.running ? h('span', { class: 'badge warn' }, h('span', { class: 'spinner', style: { width: '10px', height: '10px', borderWidth: '2px' } }), t('berjalan'))
@@ -72,14 +72,14 @@ export default function backups(el, ctx) {
               if (!(await confirmDialog({ title: t('Hapus file backup?'), text: t('{name} akan dihapus permanen.', { name: f.name }), ok: t('Hapus'), danger: true }))) return;
               try { await act('backups.delete', { file: f.name }); toast(t('Dihapus.')); load(); } catch (e) { fail(e); }
             }, { sm: true }))))))) : empty(t('Belum ada file backup')),
-      h('p', { class: 'hint', style: { padding: '0 24px 18px' } }, t('Postgres disimpan sebagai .sql.gz (pg_dump plain). Pulihkan dengan: gunzip -c FILE | docker exec -i CONTAINER psql -U USER -d DB. File backup ada di VPS yang sama; salin juga ke tempat lain secara berkala.')));
+      h('p', { class: 'hint', style: { padding: '0 24px 18px' } }, t('Postgres disimpan sebagai .sql.gz (pg_dump plain), folder dan backup lengkap sebagai .tar.gz. Gunakan menu Pulihkan untuk memulihkan backup. File backup ada di VPS yang sama; salin juga ke tempat lain secara berkala.')));
   }
 
   async function editJob(job) {
     const isNew = !job;
     job = job || { id: '', name: '', kind: 'postgres', server: '', database: '', root: '', path: '', schedule: 'daily', time: '02:00', weekday: 0, keep: 7 };
     const name = h('input', { class: 'field', value: job.name, required: true });
-    const kind = h('select', { class: 'field' }, h('option', { value: 'postgres', selected: job.kind === 'postgres' }, t('Database Postgres')), h('option', { value: 'files', selected: job.kind === 'files' }, t('Folder (tar.gz)')));
+    const kind = h('select', { class: 'field' }, h('option', { value: 'postgres', selected: job.kind === 'postgres' }, t('Database Postgres')), h('option', { value: 'files', selected: job.kind === 'files' }, t('Folder (tar.gz)')), h('option', { value: 'full', selected: job.kind === 'full' }, t('Semua data (lengkap)')));
     const server = h('select', { class: 'field' });
     const database = h('select', { class: 'field' });
     const root = h('select', { class: 'field' });
@@ -92,8 +92,9 @@ export default function backups(el, ctx) {
     const fsBox = h('div', { class: 'form cols full' }, h('label', { class: 'lbl' }, t('Folder dasar'), root), h('label', { class: 'lbl' }, t('Sub-folder'), path, h('span', { class: 'hint' }, t('Kosongkan untuk seluruh folder dasar.'))));
     const timeBox = h('label', { class: 'lbl' }, t('Jam'), time);
     const dayBox = h('label', { class: 'lbl' }, t('Hari'), weekday);
+    const fullNote = h('p', { class: 'hint full', style: { margin: 0 } }, t('Satu arsip .tar.gz berisi semua database Postgres (kecuali database sistem) dan semua folder di Berkas (Home, Docker volumes, Sertifikat). Folder backup sendiri tidak ikut.'));
     const err = h('p', { class: 'bad', hidden: true, style: { margin: 0, fontWeight: 700 } });
-    const sync = () => { pg.hidden = kind.value !== 'postgres'; fsBox.hidden = kind.value !== 'files'; timeBox.hidden = sched.value === 'off'; dayBox.hidden = sched.value !== 'weekly'; };
+    const sync = () => { pg.hidden = kind.value !== 'postgres'; fsBox.hidden = kind.value !== 'files'; fullNote.hidden = kind.value !== 'full'; timeBox.hidden = sched.value === 'off'; dayBox.hidden = sched.value !== 'weekly'; };
     kind.onchange = sync; sched.onchange = sync;
     sync();
     const loadDBs = async () => {
@@ -115,7 +116,7 @@ export default function backups(el, ctx) {
       body: h('div', { class: 'form cols' },
         h('label', { class: 'lbl full' }, t('Nama'), name),
         h('label', { class: 'lbl full' }, t('Jenis'), kind),
-        pg, fsBox,
+        pg, fsBox, fullNote,
         h('label', { class: 'lbl' }, t('Jadwal'), sched), timeBox, dayBox,
         h('label', { class: 'lbl' }, t('Jumlah disimpan'), keep, h('span', { class: 'hint' }, t('Backup lama di atas jumlah ini dihapus otomatis.'))),
         h('p', { class: 'hint full', style: { margin: 0 } }, t('Jam mengikuti zona waktu server. Backup ditolak bila sisa disk di bawah batas minimum di Pengaturan.')),
@@ -125,7 +126,7 @@ export default function backups(el, ctx) {
           id: job.id || slug(name.value) + '-' + Math.random().toString(36).slice(2, 5), name: name.value.trim(), kind: kind.value,
           schedule: sched.value, time: time.value || '02:00', weekday: +weekday.value, keep: +keep.value,
         };
-        if (j.kind === 'postgres') { j.server = server.value; j.database = database.value; } else { j.root = root.value; j.path = path.value.trim().replace(/^\/+/, ''); }
+        if (j.kind === 'postgres') { j.server = server.value; j.database = database.value; } else if (j.kind === 'files') { j.root = root.value; j.path = path.value.trim().replace(/^\/+/, ''); }
         try { await act('backups.job.save', j); toast(t('Jadwal disimpan.')); close(); load(); } catch (e) { err.textContent = e.message; err.hidden = false; }
       } })],
     });
