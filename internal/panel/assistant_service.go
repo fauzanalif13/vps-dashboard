@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -102,7 +103,14 @@ func (s *Server) assistantRedirectURI(r *http.Request, set AssistantSettings) st
 	}
 	if base == "" && r != nil {
 		scheme := "http"
-		if r.TLS != nil || viaHTTPS(r) || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
+		hostname := r.Host
+		if h, _, err := net.SplitHostPort(r.Host); err == nil {
+			hostname = h
+		}
+		// Tailscale serve HTTPS URLs are *.ts.net even when the proxy does
+		// not pass X-Forwarded-Proto; Google OAuth only accepts HTTPS redirects.
+		if r.TLS != nil || viaHTTPS(r) || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") ||
+			strings.HasSuffix(strings.ToLower(hostname), ".ts.net") {
 			scheme = "https"
 		}
 		base = scheme + "://" + r.Host
