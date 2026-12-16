@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"sort"
 	"strings"
 	"time"
 
@@ -35,6 +36,7 @@ type restoreDB struct {
 
 type restoreParams struct {
 	File      string      `json:"file"`
+	Upload    string      `json:"upload"`
 	Kind      string      `json:"kind"`
 	Server    string      `json:"server,omitempty"`
 	Database  string      `json:"database,omitempty"`
@@ -47,6 +49,8 @@ type restoreParams struct {
 type restorePlan struct {
 	Kind     string
 	File     string
+	Display  string
+	Uploaded bool
 	Size     int64
 	Server   string
 	Database string
@@ -82,12 +86,18 @@ func (b *backupRunner) backupRunning() bool {
 
 func (b *backupRunner) startRestore(plan restorePlan, by string) {
 	b.mu.Lock()
-	b.rst = restoreState{Running: true, LastStart: time.Now().Unix(), LastFile: plan.File, LastKind: plan.Kind, By: by}
+	b.rst = restoreState{Running: true, LastStart: time.Now().Unix(), LastFile: plan.Display, LastKind: plan.Kind, By: by}
 	b.mu.Unlock()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 6*time.Hour)
 		defer cancel()
 		detail, err := b.runRestore(ctx, plan)
+		if err == nil && plan.Uploaded {
+			if root, _, e := b.openDir(); e == nil {
+				_ = root.Remove(plan.File)
+				_ = root.Close()
+			}
+		}
 		b.mu.Lock()
 		b.rst.Running = false
 		b.rst.LastEnd = time.Now().Unix()
@@ -102,22 +112,156 @@ func (b *backupRunner) startRestore(plan restorePlan, by string) {
 		if err != nil {
 			res, msg = "failed", err.Error()
 		}
-		b.a.audit.Append(by, "backups.restore.finished", plan.File, "", res, msg)
+		b.a.audit.Append(by, "backups.restore.finished", plan.Display, "", res, msg)
 	}()
 }
 
 func (a *Agent) restoreActions() []*Action {
-	type fileP struct {
-		File string `json:"file"`
+	type srcP struct {
+		File   string `json:"file"`
+		Upload string `json:"upload"`
 	}
+	target := func(p json.RawMessage) string { return field(p, "file", "upload") }
 	return []*Action{
-		&Action{Name: "backups.inspect", Min: wire.RoleAdmin, Audit: auditSensitive, Target: func(p json.RawMessage) string { return field(p, "file") },
+		&Action{Name: "backups.inspect", Min: wire.RoleAdmin, Audit: auditSensitive, Target: target, Timeout: 10 * time.Minute,
 			Run: func(c *Call, p json.RawMessage) (any, error) {
-				var q fileP
+				var q srcP
 				if err := decode(p, &q); err != nil {
 					return nil, err
 				}
-				if err := validBackupName(q.File); err != nil {
+				root, f, display, err := a.backups.openSource(q.File, q.Upload)
+				if err != nil {
+					return nil, err
+				}
+				defer root.Close()
+				defer f.Close()
+				if err := verifyBackupStream(f, a.backups.sigKey); err != nil {
+					return nil, err
+				}
+				if _, err := f.Seek(0, io.SeekStart); err != nil {
+					return nil, err
+				}
+				fi, err := f.Stat()
+				if err != nil {
+					return nil, err
+				}
+				res, err := inspectBackup(f, display)
+				if err != nil {
+					return nil, err
+				}
+				res["file"] = display
+				res["size"] = fi.Size()
+				res["mtime"] = fi.ModTime().Unix()
+				if q.Upload != "" {
+					res["upload"] = q.Upload
+				}
+				return res, nil
+			}},
+		&Action{Name: "backups.uploads", Min: wire.RoleAdmin, Run: func(c *Call, p json.RawMessage) (any, error) {
+			type uploadItem struct {
+				ID    string `json:"id"`
+				Name  string `json:"name"`
+				Kind  string `json:"kind"`
+				Size  int64  `json:"size"`
+				MTime int64  `json:"mtime"`
+			}
+			root, _, err := a.backups.openDir()
+			if err != nil {
+				return nil, err
+			}
+			defer root.Close()
+			ents, err := fs.ReadDir(root.FS(), ".")
+			if err != nil {
+				return nil, err
+			}
+			out := []uploadItem{}
+			for _, e := range ents {
+				n := e.Name()
+				if strings.HasPrefix(n, "..") || !strings.HasPrefix(n, uploadPrefix) || e.Type()&fs.ModeType != 0 {
+					continue
+				}
+				fi, err := e.Info()
+				if err != nil || !fi.Mode().IsRegular() {
+					continue
+				}
+				name := uploadDisplayName(n)
+				out = append(out, uploadItem{ID: n, Name: name, Kind: guessBackupKind(name), Size: fi.Size(), MTime: fi.ModTime().Unix()})
+			}
+			sort.Slice(out, func(i, j int) bool { return out[i].MTime > out[j].MTime })
+			return map[string]any{"uploads": out}, nil
+		}},
+		&Action{Name: "backups.upload", Min: wire.RoleAdmin, Audit: auditChange, Stream: true, Timeout: 6 * time.Hour, Target: target,
+			Run: func(c *Call, p json.RawMessage) (any, error) {
+				var q struct {
+					Name string `json:"name"`
+				}
+				if err := decode(p, &q); err != nil {
+					return nil, err
+				}
+				orig := sanitizeUploadName(q.Name)
+				id := uploadPrefix + randSuffix() + "__" + orig
+				if err := validUploadName(id); err != nil {
+					return nil, err
+				}
+				root, dir, err := a.backups.openDir()
+				if err != nil {
+					return nil, err
+				}
+				defer root.Close()
+				cfg := a.cfg.get()
+				if c.R.ContentLength > cfg.MaxUploadBytes {
+					return nil, &Error{413, "file lebih besar dari batas upload " + humanBytes(cfg.MaxUploadBytes)}
+				}
+				if c.R.ContentLength > 0 {
+					if _, free, ok := statfs(dir); ok && int64(free) < c.R.ContentLength+cfg.MinFreeBytes {
+						return nil, &Error{507, "ruang disk tidak cukup (tersisa " + humanBytes(int64(free)) + ")"}
+					}
+				}
+				n, err := writeAtomic(root, id, c.R.Body, 0o600, false, cfg.MaxUploadBytes)
+				if err != nil {
+					return nil, fsErr(err)
+				}
+				ok := false
+				defer func() {
+					if !ok {
+						_ = root.Remove(id)
+					}
+				}()
+				f, err := root.Open(id)
+				if err != nil {
+					return nil, fsErr(err)
+				}
+				verr := verifyBackupStream(f, a.backups.sigKey)
+				_ = f.Close()
+				if verr != nil {
+					return nil, verr
+				}
+				f, err = root.Open(id)
+				if err != nil {
+					return nil, fsErr(err)
+				}
+				info, ierr := inspectBackup(f, orig)
+				_ = f.Close()
+				if ierr != nil {
+					return nil, ierr
+				}
+				ok = true
+				res := map[string]any{"id": id, "name": orig, "size": n, "kind": info["kind"]}
+				if m, has := info["manifest"]; has {
+					res["manifest"] = m
+				}
+				writeJSON(c.W, 200, map[string]any{"data": res})
+				return nil, nil
+			}},
+		&Action{Name: "backups.upload.delete", Min: wire.RoleAdmin, Audit: auditChange, Target: target,
+			Run: func(c *Call, p json.RawMessage) (any, error) {
+				var q struct {
+					Upload string `json:"upload"`
+				}
+				if err := decode(p, &q); err != nil {
+					return nil, err
+				}
+				if err := validUploadName(q.Upload); err != nil {
 					return nil, err
 				}
 				root, _, err := a.backups.openDir()
@@ -125,31 +269,12 @@ func (a *Agent) restoreActions() []*Action {
 					return nil, err
 				}
 				defer root.Close()
-				f, err := root.Open(q.File)
-				if err != nil {
-					return nil, fsErr(err)
-				}
-				defer f.Close()
-				fi, err := f.Stat()
-				if err != nil || !fi.Mode().IsRegular() {
-					return nil, notFound("file backup tidak ditemukan")
-				}
-				res, err := inspectBackup(f, q.File)
-				if err != nil {
-					return nil, err
-				}
-				res["file"] = q.File
-				res["size"] = fi.Size()
-				res["mtime"] = fi.ModTime().Unix()
-				return res, nil
+				return nil, fsErr(root.Remove(q.Upload))
 			}},
-		&Action{Name: "backups.restore", Min: wire.RoleAdmin, Audit: auditChange, Target: func(p json.RawMessage) string { return field(p, "file") },
+		&Action{Name: "backups.restore", Min: wire.RoleAdmin, Audit: auditChange, Target: target, Timeout: 10 * time.Minute,
 			Run: func(c *Call, p json.RawMessage) (any, error) {
 				var q restoreParams
 				if err := decode(p, &q); err != nil {
-					return nil, err
-				}
-				if err := validBackupName(q.File); err != nil {
 					return nil, err
 				}
 				if a.backups.restoreRunning() {
@@ -168,26 +293,63 @@ func (a *Agent) restoreActions() []*Action {
 	}
 }
 
+// openSource opens a stored backup file or an uploaded restore file in the
+// backup directory and returns its display name.
+func (b *backupRunner) openSource(file, upload string) (*os.Root, *os.File, string, error) {
+	if file != "" && upload != "" {
+		return nil, nil, "", bad("pilih satu sumber backup")
+	}
+	var name, display string
+	switch {
+	case upload != "":
+		if err := validUploadName(upload); err != nil {
+			return nil, nil, "", err
+		}
+		name, display = upload, uploadDisplayName(upload)
+	case file != "":
+		if err := validBackupName(file); err != nil {
+			return nil, nil, "", err
+		}
+		name, display = file, file
+	default:
+		return nil, nil, "", bad("file backup tidak dipilih")
+	}
+	root, _, err := b.openDir()
+	if err != nil {
+		return nil, nil, "", err
+	}
+	f, err := root.Open(name)
+	if err != nil {
+		_ = root.Close()
+		return nil, nil, "", fsErr(err)
+	}
+	fi, err := f.Stat()
+	if err != nil || !fi.Mode().IsRegular() {
+		_ = f.Close()
+		_ = root.Close()
+		return nil, nil, "", notFound("file backup tidak ditemukan")
+	}
+	return root, f, display, nil
+}
+
 // prepareRestore validates a restore request against the backup file and the
 // current VPS configuration before any data is changed.
 func (a *Agent) prepareRestore(ctx context.Context, q restoreParams) (restorePlan, error) {
-	plan := restorePlan{File: q.File}
-	root, _, err := a.backups.openDir()
+	root, f, display, err := a.backups.openSource(q.File, q.Upload)
 	if err != nil {
-		return plan, err
+		return restorePlan{}, err
 	}
 	defer root.Close()
-	f, err := root.Open(q.File)
-	if err != nil {
-		return plan, fsErr(err)
-	}
 	defer f.Close()
 	fi, err := f.Stat()
-	if err != nil || !fi.Mode().IsRegular() {
-		return plan, notFound("file backup tidak ditemukan")
+	if err != nil {
+		return restorePlan{}, err
 	}
-	plan.Size = fi.Size()
-	info, err := inspectBackup(f, q.File)
+	plan := restorePlan{File: q.Upload, Display: display, Uploaded: q.Upload != "", Size: fi.Size()}
+	if q.Upload == "" {
+		plan.File = q.File
+	}
+	info, err := inspectBackup(f, display)
 	if err != nil {
 		return plan, err
 	}
@@ -323,6 +485,12 @@ func (b *backupRunner) runRestore(ctx context.Context, plan restorePlan) (string
 	}
 	defer root.Close()
 	defer f.Close()
+	if err := verifyBackupStream(f, b.sigKey); err != nil {
+		return "", err
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return "", err
+	}
 	a := b.a
 	cfg := a.cfg.get()
 	switch plan.Kind {

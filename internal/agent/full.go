@@ -147,7 +147,7 @@ func pathUnder(base, target string) (string, bool, error) {
 }
 
 // writeFullArchive streams a complete full backup into w.
-func (a *Agent) writeFullArchive(ctx context.Context, root *os.Root, m fullManifest, w io.Writer, upd *progressUpdater, gate *pauseGate) error {
+func (a *Agent) writeFullArchive(ctx context.Context, root *os.Root, m fullManifest, w io.Writer, upd *progressUpdater, gate *pauseGate, sigKey []byte) error {
 	cfg := a.cfg.get()
 	items := len(m.Databases) + len(m.Roots)
 	var total int64
@@ -187,7 +187,12 @@ func (a *Agent) writeFullArchive(ctx context.Context, root *os.Root, m fullManif
 		w = &pauseWriter{w: w, g: gate, ctx: ctx}
 	}
 	gz := gzip.NewWriter(w)
-	tw := tar.NewWriter(gz)
+	sw, err := newSigWriter(gz, sigKey)
+	if err != nil {
+		_ = gz.Close()
+		return err
+	}
+	tw := tar.NewWriter(sw)
 	fail := func(err error) error {
 		_ = tw.Close()
 		_ = gz.Close()
@@ -226,7 +231,7 @@ func (a *Agent) writeFullArchive(ctx context.Context, root *os.Root, m fullManif
 		if upd != nil {
 			onBytes = upd.addBytes
 		}
-		derr := a.pgDumpToProgress(ctx, db.Server, db.Database, dumpDst, onBytes)
+		derr := a.pgDumpToProgress(ctx, db.Server, db.Database, dumpDst, onBytes, sigKey)
 		if cerr := f.Close(); derr == nil {
 			derr = cerr
 		}
@@ -283,6 +288,10 @@ func (a *Agent) writeFullArchive(ctx context.Context, root *os.Root, m fullManif
 		upd.flush()
 	}
 	if err := tw.Close(); err != nil {
+		_ = gz.Close()
+		return err
+	}
+	if err := sw.finish(); err != nil {
 		_ = gz.Close()
 		return err
 	}

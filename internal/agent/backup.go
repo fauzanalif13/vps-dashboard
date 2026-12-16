@@ -24,6 +24,9 @@ import (
 
 type jobState struct {
 	Running       bool         `json:"running"`
+	Name          string       `json:"name,omitempty"`
+	Kind          string       `json:"kind,omitempty"`
+	Source        string       `json:"source,omitempty"`
 	Paused        bool         `json:"paused,omitempty"`
 	Ephemeral     bool         `json:"ephemeral,omitempty"`
 	DownloadReady bool         `json:"downloadReady,omitempty"`
@@ -39,16 +42,22 @@ type jobState struct {
 }
 
 type backupRunner struct {
-	a     *Agent
-	mu    sync.Mutex
-	state map[string]*jobState
-	gates map[string]*pauseGate
-	rst   restoreState
-	path  string
+	a      *Agent
+	mu     sync.Mutex
+	state  map[string]*jobState
+	gates  map[string]*pauseGate
+	rst    restoreState
+	path   string
+	sigKey []byte
 }
 
 func newBackupRunner(a *Agent) *backupRunner {
 	b := &backupRunner{a: a, state: map[string]*jobState{}, gates: map[string]*pauseGate{}, path: filepath.Join(a.opt.DataDir, "backup-state.json")}
+	if key, err := loadSigningKey(a.opt.DataDir); err == nil {
+		b.sigKey = key
+	} else if a.log != nil {
+		a.log.Warn("backup signing key unavailable", "err", err)
+	}
 	if raw, err := os.ReadFile(b.path); err == nil {
 		_ = json.Unmarshal(raw, &b.state)
 	}
@@ -179,6 +188,7 @@ func (b *backupRunner) loop(ctx context.Context) {
 		case <-t.C:
 		}
 		b.cleanupStale(false)
+		b.cleanupUploads(24 * time.Hour)
 		if b.restoreRunning() {
 			continue
 		}
@@ -199,6 +209,48 @@ func (b *backupRunner) loop(ctx context.Context) {
 	}
 }
 
+// cleanupUploads removes uploaded restore files that were never used.
+func (b *backupRunner) cleanupUploads(maxAge time.Duration) {
+	root, _, err := b.openDir()
+	if err != nil {
+		return
+	}
+	defer root.Close()
+	f, err := root.Open(".")
+	if err != nil {
+		return
+	}
+	ents, _ := f.ReadDir(-1)
+	_ = f.Close()
+	cutoff := time.Now().Add(-maxAge)
+	for _, e := range ents {
+		n := e.Name()
+		if !strings.HasPrefix(n, uploadPrefix) && !strings.HasPrefix(n, ".."+uploadPrefix) {
+			continue
+		}
+		fi, err := e.Info()
+		if err != nil || fi.ModTime().After(cutoff) {
+			continue
+		}
+		_ = root.Remove(n)
+	}
+}
+
+func jobSource(j BackupJob) string {
+	switch j.Kind {
+	case "postgres":
+		return j.Server + " / " + j.Database
+	case "files":
+		if j.Path != "" {
+			return j.Root + ":" + j.Path
+		}
+		return j.Root + ":/"
+	case "full":
+		return "semua database + semua folder"
+	}
+	return ""
+}
+
 // start runs a job in the background. It returns false if it is running.
 // Ephemeral runs are manual backups: the archive is written to a hidden
 // temporary file and offered for download instead of being kept on the VPS.
@@ -214,6 +266,7 @@ func (b *backupRunner) start(j BackupJob, by string, ephemeral bool) bool {
 		return false
 	}
 	s.Running, s.Paused, s.Ephemeral, s.DownloadReady, s.TempFile = true, false, ephemeral, false, ""
+	s.Name, s.Kind, s.Source = j.Name, j.Kind, jobSource(j)
 	s.Progress = &jobProgress{Phase: "prepare", Current: j.Name}
 	s.LastStart, s.LastError, s.By = time.Now().Unix(), "", by
 	gate := newPauseGate()
@@ -391,15 +444,15 @@ func (b *backupRunner) run(ctx context.Context, j BackupJob, upd *progressUpdate
 			if upd != nil {
 				onBytes = upd.addBytes
 			}
-			werr = b.a.pgDumpToProgress(ctx, j.Server, j.Database, pout, onBytes)
+			werr = b.a.pgDumpToProgress(ctx, j.Server, j.Database, pout, onBytes, b.sigKey)
 		case "files":
 			var hooks *tarHooks
 			if upd != nil {
 				hooks = &tarHooks{file: func(name string, size int64) { upd.setDetail(name) }, bytes: upd.addBytes}
 			}
-			werr = b.tarFiles(ctx, j, pout, hooks)
+			werr = b.tarFiles(ctx, j, pout, hooks, b.sigKey)
 		case "full":
-			werr = b.a.writeFullArchive(ctx, root, fullPlan, pw, upd, gate)
+			werr = b.a.writeFullArchive(ctx, root, fullPlan, pw, upd, gate, b.sigKey)
 		}
 		pw.CloseWithError(werr)
 	}()
@@ -414,7 +467,7 @@ func (b *backupRunner) run(ctx context.Context, j BackupJob, upd *progressUpdate
 	return actual, display, n, nil
 }
 
-func (b *backupRunner) tarFiles(ctx context.Context, j BackupJob, w io.Writer, hook *tarHooks) error {
+func (b *backupRunner) tarFiles(ctx context.Context, j BackupJob, w io.Writer, hook *tarHooks, sigKey []byte) error {
 	src, _, err := b.a.openRoot(j.Root, false)
 	if err != nil {
 		return err
@@ -425,11 +478,23 @@ func (b *backupRunner) tarFiles(ctx context.Context, j BackupJob, w io.Writer, h
 		return err
 	}
 	gz := gzip.NewWriter(w)
-	tw := tar.NewWriter(gz)
+	sw, err := newSigWriter(gz, sigKey)
+	if err != nil {
+		_ = gz.Close()
+		return err
+	}
+	tw := tar.NewWriter(sw)
 	if err := tarTree(ctx, src, rel, tw, hook); err != nil {
+		_ = tw.Close()
+		_ = gz.Close()
 		return err
 	}
 	if err := tw.Close(); err != nil {
+		_ = gz.Close()
+		return err
+	}
+	if err := sw.finish(); err != nil {
+		_ = gz.Close()
 		return err
 	}
 	return gz.Close()

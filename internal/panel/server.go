@@ -485,7 +485,7 @@ func (s *Server) handleAgent(w http.ResponseWriter, r *http.Request) error {
 	}
 	var body io.Reader = http.NoBody
 	if r.Method != http.MethodGet {
-		if action == "files.upload" {
+		if action == "files.upload" || action == "backups.upload" {
 			body = r.Body // streamed; the agent enforces the size limit
 		} else {
 			body = io.LimitReader(r.Body, 4<<20)
@@ -499,7 +499,7 @@ func (s *Server) handleAgent(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if action == "files.upload" {
+	if action == "files.upload" || action == "backups.upload" {
 		req.ContentLength = r.ContentLength
 	}
 	req.Header.Set("Content-Type", "application/json")

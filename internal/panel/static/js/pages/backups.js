@@ -42,9 +42,10 @@ export default function backups(el, ctx) {
   const head = h('div', { class: 'head' }, h('h1', { class: 'display md' }, bA, h('em', null, bB)));
   const info = h('div', { class: 'chips' });
   head.append(info);
-  const jobsCard = h('div', { class: 'card flat' });
+  const progressCard = h('div', { class: 'card flat' });
+  const jobsCard = h('div', { class: 'card flat', style: { marginTop: '20px' } });
   const filesCard = h('div', { class: 'card flat', style: { marginTop: '20px' } });
-  el.append(head, jobsCard, filesCard);
+  el.append(head, progressCard, jobsCard, filesCard);
   let data = null;
   let anyRunning = false;
   let progress = null;
@@ -91,7 +92,32 @@ export default function backups(el, ctx) {
   function draw() {
     const st = data.state || {};
     anyRunning = Object.values(st).some((s) => s.running);
+    const names = Object.fromEntries(data.jobs.map((j) => [j.id, j.name]));
     clear(info, h('span', { class: 'chip mono' }, data.dir), data.free != null && h('span', { class: 'chip' + (data.free < data.minFree ? ' bad' : '') }, t('Sisa {free}', { free: bytes(data.free) })));
+    const running = Object.entries(st).filter(([, s]) => s.running);
+    clear(progressCard,
+      h('div', { class: 'cardhead' }, h('h2', { class: 'grow' }, t('Progres backup')), h('span', { class: 'muted' }, t('{n} berlangsung', { n: running.length }))),
+      running.length ? h('div', { class: 'tablewrap' }, h('table', { class: 't' },
+        h('thead', null, h('tr', null, h('th', null, t('Nama')), h('th', null, t('Sumber')), h('th', null, t('Mulai')), h('th', null, t('Progres')), h('th', { class: 'act' }, ''))),
+        h('tbody', null, running.map(([id, s]) => {
+          const name = s.name || names[id] || id;
+          const p = s.progress || {};
+          const indet = !(p.total > 0);
+          const pct = indet ? 0 : (p.percent || 0);
+          let cur = p.current || '';
+          if (p.section === 'database') cur = (p.items > 1 ? t('Database {i}/{n}', { i: p.item, n: p.items }) + ' · ' : '') + cur;
+          else if (p.section === 'folder') cur = (p.items > 1 ? t('Folder {i}/{n}', { i: p.item, n: p.items }) + ' · ' : '') + cur;
+          return h('tr', { style: { cursor: 'pointer' }, onclick: () => openProgress({ id, name }) },
+            h('td', null, h('b', null, name), s.by && h('div', { class: 'faint', style: { fontSize: '12px' } }, s.by)),
+            h('td', null, h('span', { class: 'badge' }, kindLabel(s.kind)), ' ', h('span', { class: 'mono' }, s.source || '')),
+            h('td', { class: 'nowrap muted' }, unixTime(s.lastStart)),
+            h('td', { style: { minWidth: '220px' } },
+              h('div', { class: 'bar' + (indet ? ' indet' : ''), style: { margin: '0 0 6px', height: '8px' } }, h('i', { style: { width: pct + '%' } })),
+              h('div', { class: 'muted', style: { fontSize: '12.5px' } }, `${indet ? t('Menyiapkan…') : pct + '%'}${cur ? ' · ' + cur : ''}`, p.detail ? h('div', { class: 'mono faint', style: { fontSize: '11.5px', overflowWrap: 'anywhere' } }, p.detail) : null)),
+            h('td', { class: 'act' },
+              h('span', { class: 'badge warn' }, s.paused ? t('dijeda') : t('berjalan')),
+              btn(t('Lihat'), { sm: true, icon: 'eye', onclick: (e) => { e.stopPropagation(); openProgress({ id, name }); } })));
+        })))) : empty(t('Tidak ada backup yang sedang berlangsung'), t('Mulai lewat Backup sekarang atau Jadwal, lalu klik baris untuk melihat progres.')));
     clear(jobsCard,
       h('div', { class: 'cardhead' },
         h('h2', { class: 'grow' }, t('Jadwal')),
@@ -130,7 +156,6 @@ export default function backups(el, ctx) {
               }, { sm: true })));
         })))) : empty(t('Belum ada jadwal backup'), t('Buat jadwal untuk database Postgres, folder, atau semua data sekaligus.'), admin && btn(t('Tambah jadwal'), { kind: 'primary', icon: 'plus', onclick: () => editJob(null) })));
 
-    const names = Object.fromEntries(data.jobs.map((j) => [j.id, j.name]));
     clear(filesCard,
       h('div', { class: 'cardhead' }, h('h2', { class: 'grow' }, t('File backup')), h('span', { class: 'muted' }, t('{n} file · {size}', { n: data.files.length, size: bytes(data.files.reduce((s, f) => s + f.size, 0)) }))),
       data.files.length ? h('div', { class: 'tablewrap' }, h('table', { class: 't' },

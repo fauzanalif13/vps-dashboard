@@ -56,7 +56,7 @@ func TestFullArchiveInspectAndRestore(t *testing.T) {
 	a.backups.mu.Unlock()
 	upd := &progressUpdater{b: a.backups, id: "t"}
 	var buf bytes.Buffer
-	if err := a.writeFullArchive(context.Background(), root, m, &buf, upd, newPauseGate()); err != nil {
+	if err := a.writeFullArchive(context.Background(), root, m, &buf, upd, newPauseGate(), a.backups.sigKey); err != nil {
 		t.Fatal(err)
 	}
 	if snap := a.backups.snapshot()["t"]; snap.Progress == nil || snap.Progress.Current != "Test" || snap.Progress.Total != int64(len("hello")) || snap.Progress.Done != int64(len("hello")) {
@@ -115,26 +115,46 @@ func TestFullArchiveInspectAndRestore(t *testing.T) {
 	}
 }
 
-func TestFolderRestoreAndTraversal(t *testing.T) {
-	a, host := newBackupTestAgent(t)
-	// A folder backup made by the existing files job (no manifest).
+func signedTarGz(t *testing.T, key []byte, files map[string]string) []byte {
+	t.Helper()
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
-	tw := tar.NewWriter(gz)
-	write := func(name, content string) {
-		tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(content))})
-		tw.Write([]byte(content))
+	sw, err := newSigWriter(gz, key)
+	if err != nil {
+		t.Fatal(err)
 	}
-	write("sub/one.txt", "one")
-	tw.Close()
-	gz.Close()
+	tw := tar.NewWriter(sw)
+	for name, content := range files {
+		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(content))}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write([]byte(content)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := sw.finish(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestFolderRestoreAndTraversal(t *testing.T) {
+	a, host := newBackupTestAgent(t)
+	// A folder backup made by the existing files job (signed, no manifest).
+	buf := signedTarGz(t, a.backups.sigKey, map[string]string{"sub/one.txt": "one"})
 	root, dir, err := a.backups.openDir()
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer root.Close()
 	name := "files__20260101-000000.tar.gz"
-	if err := os.WriteFile(filepath.Join(dir, name), buf.Bytes(), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, name), buf, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	plan, err := a.prepareRestore(context.Background(), restoreParams{File: name, Root: "t", Path: "target"})
@@ -150,15 +170,9 @@ func TestFolderRestoreAndTraversal(t *testing.T) {
 	}
 
 	// An archive with an escaping name must be refused and write nothing.
-	var bad bytes.Buffer
-	gz2 := gzip.NewWriter(&bad)
-	tw2 := tar.NewWriter(gz2)
-	tw2.WriteHeader(&tar.Header{Name: "../evil.txt", Mode: 0o644, Size: 3})
-	tw2.Write([]byte("bad"))
-	tw2.Close()
-	gz2.Close()
+	bad := signedTarGz(t, a.backups.sigKey, map[string]string{"../evil.txt": "bad"})
 	badName := "bad__20260101-000000.tar.gz"
-	if err := os.WriteFile(filepath.Join(dir, badName), bad.Bytes(), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, badName), bad, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	plan, err = a.prepareRestore(context.Background(), restoreParams{File: badName, Root: "t", Path: "target2"})
@@ -385,4 +399,82 @@ func TestPauseGateBlocksWrites(t *testing.T) {
 		t.Fatal("cancelled pause write succeeded")
 	}
 	g.resume()
+}
+
+func uploadReq(a *Agent, role wire.Role, name string, data []byte) (int, map[string]any) {
+	params, _ := json.Marshal(map[string]any{"name": name})
+	req := httptest.NewRequest(http.MethodPost, "/v1/backups.upload?p="+url.QueryEscape(string(params)), bytes.NewReader(data))
+	req.Header.Set(wire.HActor, "tester")
+	req.Header.Set(wire.HRole, role.String())
+	w := httptest.NewRecorder()
+	a.ServeHTTP(w, req)
+	var out map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &out)
+	return w.Code, out
+}
+
+func TestUploadRestoreHandshake(t *testing.T) {
+	a, host := newBackupTestAgent(t)
+	good := signedTarGz(t, a.backups.sigKey, map[string]string{"up/hello.txt": "from-upload"})
+	// Unsigned archive (arbitrary file) must be rejected.
+	var rawTar bytes.Buffer
+	gz := gzip.NewWriter(&rawTar)
+	tw := tar.NewWriter(gz)
+	tw.WriteHeader(&tar.Header{Name: "x.txt", Mode: 0o644, Size: 1})
+	tw.Write([]byte("x"))
+	tw.Close()
+	gz.Close()
+	if code, out := uploadReq(a, wire.RoleAdmin, "evil.tar.gz", rawTar.Bytes()); code != 400 {
+		t.Fatalf("unsigned upload accepted: %d %v", code, out)
+	}
+	// Tampered signed archive must be rejected.
+	tampered := append([]byte(nil), good...)
+	tampered[len(tampered)/2] ^= 0xff
+	if code, out := uploadReq(a, wire.RoleAdmin, "tampered.tar.gz", tampered); code != 400 {
+		t.Fatalf("tampered upload accepted: %d %v", code, out)
+	}
+	// Valid signed backup from this dashboard is accepted and can be restored.
+	code, out := uploadReq(a, wire.RoleAdmin, "my backup.tar.gz", good)
+	if code != 200 {
+		t.Fatalf("valid upload refused: %d %v", code, out)
+	}
+	data, _ := out["data"].(map[string]any)
+	id, _ := data["id"].(string)
+	if id == "" || data["kind"] != "files" {
+		t.Fatalf("upload response: %v", out)
+	}
+	_, ups := call(a, wire.RoleAdmin, "backups.uploads", nil)
+	ud, _ := ups["data"].(map[string]any)
+	list, _ := ud["uploads"].([]any)
+	if len(list) != 1 {
+		t.Fatalf("uploads list: %v", ups)
+	}
+	if code, out := call(a, wire.RoleAdmin, "backups.inspect", map[string]any{"upload": id}); code != 200 || out["data"].(map[string]any)["kind"] != "files" {
+		t.Fatalf("inspect upload: %d %v", code, out)
+	}
+	code, out = call(a, wire.RoleAdmin, "backups.restore", map[string]any{"upload": id, "kind": "files", "root": "t", "path": "fromup"})
+	if code != 200 {
+		t.Fatalf("restore upload: %d %v", code, out)
+	}
+	for i := 0; i < 200; i++ {
+		rst := a.backups.restoreSnapshot()
+		if !rst.Running && rst.LastEnd > 0 {
+			if !rst.LastOK {
+				t.Fatalf("restore failed: %s", rst.LastError)
+			}
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	b, err := os.ReadFile(filepath.Join(host, "data", "fromup", "up", "hello.txt"))
+	if err != nil || string(b) != "from-upload" {
+		t.Fatalf("restored upload file: %q %v", b, err)
+	}
+	// Successful restore removes the uploaded temporary file.
+	_, ups = call(a, wire.RoleAdmin, "backups.uploads", nil)
+	ud, _ = ups["data"].(map[string]any)
+	list, _ = ud["uploads"].([]any)
+	if len(list) != 0 {
+		t.Fatalf("upload kept after restore: %v", ups)
+	}
 }

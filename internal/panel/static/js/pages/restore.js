@@ -1,5 +1,5 @@
-import { h, clear, btn, act, poll, bytes, unixTime, empty, toast, fail, modal, confirmDialog } from '../ui.js';
-import { t, titleParts } from '../i18n.js';
+import { h, clear, btn, iconBtn, act, poll, bytes, unixTime, empty, toast, fail, modal, confirmDialog } from '../ui.js';
+import { t, tr, titleParts } from '../i18n.js';
 
 const errLine = () => h('p', { class: 'bad', hidden: true, style: { margin: 0, fontWeight: 700 } });
 const showErr = (el, msg) => { el.textContent = msg; el.hidden = !msg; };
@@ -17,15 +17,21 @@ export default function restore(el, ctx) {
   head.append(info);
   const stateCard = h('div', { class: 'card flat', style: { marginBottom: '20px' } });
   const filesCard = h('div', { class: 'card flat' });
-  el.append(head, stateCard, filesCard);
+  const uploadsCard = h('div', { class: 'card flat', style: { marginTop: '20px' } });
+  el.append(head, stateCard, filesCard, uploadsCard);
   let data = null;
+  let uploads = [];
   let anyRestore = false;
   let wasRunning = false;
   let rootsP = null;
   const rootsList = () => (rootsP ||= act('files.roots').then((r) => r.roots).catch((e) => { rootsP = null; throw e; }));
 
   const load = async () => {
-    try { data = await act('backups.list'); } catch (e) { clear(filesCard, h('p', { class: 'bad', style: { padding: '20px' } }, e.message)); return; }
+    try {
+      const [d, u] = await Promise.all([act('backups.list'), act('backups.uploads').catch(() => ({ uploads: [] }))]);
+      data = d;
+      uploads = (u && u.uploads) || [];
+    } catch (e) { clear(filesCard, h('p', { class: 'bad', style: { padding: '20px' } }, e.message)); return; }
     const rst = data.restore || {};
     if (wasRunning && !rst.running) {
       if (rst.lastOk) toast(t('Pemulihan selesai: {detail}', { detail: rst.lastDetail || '' }));
@@ -74,17 +80,97 @@ export default function restore(el, ctx) {
           h('td', { class: 'num' }, bytes(f.size)),
           h('td', { class: 'act' }, btn(t('Pulihkan'), { sm: true, icon: 'restore', disabled: rst.running, onclick: () => openRestore(f) }))))))) : empty(t('Belum ada file backup'), t('Buat backup di menu Backup terlebih dahulu.')),
       h('p', { class: 'hint', style: { padding: '0 24px 18px' } }, t('Pemulihan database menggantikan seluruh isi database tujuan. Pemulihan folder menimpa file dengan nama yang sama; file lain tidak dihapus. Hentikan container yang memakai Docker volume sebelum memulihkan volume.')));
+    clear(uploadsCard,
+      h('div', { class: 'cardhead' }, h('h2', { class: 'grow' }, t('Upload file backup')), btn(t('Upload backup'), { kind: 'primary', icon: 'upload', sm: true, onclick: pickUpload })),
+      uploads.length ? h('div', { class: 'tablewrap' }, h('table', { class: 't' },
+        h('thead', null, h('tr', null, h('th', null, t('File')), h('th', null, t('Jenis')), h('th', null, t('Waktu')), h('th', { class: 'num' }, t('Ukuran')), h('th', { class: 'act' }, ''))),
+        h('tbody', null, uploads.map((u) => h('tr', null,
+          h('td', { class: 'mono' }, u.name),
+          h('td', null, h('span', { class: 'badge' }, fileKind(u.name) === 'postgres' ? 'Postgres' : fileKind(u.name) === 'files' ? t('Arsip') : t('Lainnya'))),
+          h('td', { class: 'nowrap muted' }, unixTime(u.mtime)),
+          h('td', { class: 'num' }, bytes(u.size)),
+          h('td', { class: 'act' },
+            btn(t('Pulihkan'), { sm: true, icon: 'restore', disabled: rst.running, onclick: () => openRestore({ name: u.name, upload: u.id }) }),
+            iconBtn('trash', t('Hapus'), async () => {
+              if (!(await confirmDialog({ title: t('Hapus file upload?'), text: t('{name} akan dihapus dari daftar upload.', { name: u.name }), ok: t('Hapus'), danger: true }))) return;
+              try { await act('backups.upload.delete', { upload: u.id }); toast(t('Dihapus.')); load(); } catch (e) { fail(e); }
+            }, { sm: true }))))))) : empty(t('Tidak ada file upload'), t('Upload hasil backup dari perangkat untuk dipulihkan.')),
+      h('p', { class: 'hint', style: { padding: '0 24px 18px' } }, t('Hanya file backup yang dibuat oleh dashboard VPS ini (bertanda tangan HMAC) yang diterima. File upload bersifat sementara dan otomatis dihapus setelah pemulihan berhasil atau setelah 24 jam.')));
   }
 
-  async function openRestore(file) {
-    let info;
-    try { info = await act('backups.inspect', { file: file.name }); } catch (e) { fail(e); return; }
-    if (info.kind === 'postgres') return postgresModal(file);
-    if (info.kind === 'full') return fullModal(file, info);
-    return filesModal(file, info);
+  function pickUpload() {
+    const input = h('input', { type: 'file', hidden: true, onchange: () => { const f = input.files[0]; input.remove(); if (f) uploadFile(f); } });
+    document.body.appendChild(input);
+    input.click();
   }
 
-  function postgresModal(file) {
+  function uploadFile(file) {
+    const barFill = h('i');
+    const bar = h('div', { class: 'bar' }, barFill);
+    const pctEl = h('b', { class: 'mono' }, '0%');
+    const status = h('p', { class: 'muted', style: { margin: 0 } }, t('Mengunggah…'));
+    const err = errLine();
+    const m = modal({
+      title: t('Upload backup'), size: 'mid',
+      body: h('div', { class: 'form' },
+        h('div', { class: 'mono', style: { fontWeight: 700, wordBreak: 'break-all' } }, file.name),
+        h('span', { class: 'muted' }, bytes(file.size)),
+        bar,
+        h('div', { style: { display: 'flex', justifyContent: 'space-between' } }, pctEl),
+        status, err,
+        h('p', { class: 'hint', style: { margin: 0 } }, t('Hanya file backup yang dibuat oleh dashboard VPS ini (bertanda tangan HMAC) yang diterima.'))),
+      actions: [(close) => btn(t('Tutup'), { onclick: close })],
+    });
+    const x = new XMLHttpRequest();
+    x.open('POST', '/api/a/backups.upload?p=' + encodeURIComponent(JSON.stringify({ name: file.name })));
+    x.setRequestHeader('X-Requested-With', 'vpsdash');
+    x.setRequestHeader('Content-Type', 'application/octet-stream');
+    x.upload.onprogress = (e) => {
+      if (!e.lengthComputable) return;
+      const p = e.loaded / e.total;
+      barFill.style.width = (p * 100).toFixed(1) + '%';
+      pctEl.textContent = (p * 100).toFixed(1) + '%';
+    };
+    x.onload = async () => {
+      let parsed = null;
+      try { parsed = JSON.parse(x.responseText); } catch { /* ignore */ }
+      if (x.status >= 200 && x.status < 300 && parsed && parsed.data) {
+        barFill.style.width = '100%';
+        pctEl.textContent = '100%';
+        status.textContent = t('Upload selesai. Tanda tangan backup sah.');
+        toast(t('Upload selesai. Tanda tangan backup sah.'));
+        const res = parsed.data;
+        setTimeout(async () => {
+          m.close();
+          await load();
+          openRestore({ name: res.name, upload: res.id }, res);
+        }, 300);
+        return;
+      }
+      status.hidden = true;
+      err.textContent = tr((parsed && parsed.error) || t('Upload gagal ({status})', { status: x.status }));
+      err.hidden = false;
+    };
+    x.onerror = () => {
+      status.hidden = true;
+      err.textContent = t('Koneksi terputus');
+      err.hidden = false;
+    };
+    x.send(file);
+  }
+
+  async function openRestore(file, preloaded) {
+    const src = file.upload ? { upload: file.upload } : { file: file.name };
+    let info = preloaded;
+    if (!info) {
+      try { info = await act('backups.inspect', src); } catch (e) { fail(e); return; }
+    }
+    if (info.kind === 'postgres') return postgresModal(file, src);
+    if (info.kind === 'full') return fullModal(file, info, src);
+    return filesModal(file, info, src);
+  }
+
+  function postgresModal(file, src) {
     const server = h('select', { class: 'field' });
     const db = h('input', { class: 'field mono', list: 'restore-db-list', placeholder: t('nama database'), autocomplete: 'off', spellcheck: 'false' });
     const dl = h('datalist', { id: 'restore-db-list' });
@@ -114,12 +200,12 @@ export default function restore(el, ctx) {
         if (!srv || !name) return showErr(err, t('Server atau nama database belum dipilih.'));
         const ok = await confirmDialog({ title: t('Pulihkan database {db}?', { db: name }), text: t('Seluruh isi database {db} di server {server} akan diganti dengan isi {file}. Tindakan ini tidak bisa dibatalkan.', { db: name, server: srv, file: file.name }), ok: t('Pulihkan'), danger: true, typeToConfirm: t('PULIHKAN') });
         if (!ok) return;
-        try { await act('backups.restore', { file: file.name, kind: 'postgres', server: srv, database: name }); toast(t('Pemulihan dimulai.')); close(); load(); } catch (e) { showErr(err, e.message); }
+        try { await act('backups.restore', { ...src, kind: 'postgres', server: srv, database: name }); toast(t('Pemulihan dimulai.')); close(); load(); } catch (e) { showErr(err, e.message); }
       } })],
     });
   }
 
-  async function filesModal(file, info) {
+  async function filesModal(file, info, src) {
     const root = h('select', { class: 'field' });
     const sub = h('input', { class: 'field mono', placeholder: t('Kosongkan untuk folder dasar.'), autocomplete: 'off', spellcheck: 'false' });
     const note = h('span', { class: 'hint' });
@@ -151,12 +237,12 @@ export default function restore(el, ctx) {
         const dest = r.path.replace(/\/+$/, '') + '/' + (rel ? rel.replace(/\/+$/, '') + '/' : '');
         const ok = await confirmDialog({ title: t('Pulihkan folder {name}?', { name: r.name }), text: t('Isi arsip akan diekstrak ke {path} di folder {root}. File dengan nama sama ditimpa; file lain tidak dihapus.', { path: dest, root: r.name }), ok: t('Pulihkan'), danger: true, typeToConfirm: t('PULIHKAN') });
         if (!ok) return;
-        try { await act('backups.restore', { file: file.name, kind: 'files', root: r.id, path: rel }); toast(t('Pemulihan dimulai.')); close(); load(); } catch (e) { showErr(err, e.message); }
+        try { await act('backups.restore', { ...src, kind: 'files', root: r.id, path: rel }); toast(t('Pemulihan dimulai.')); close(); load(); } catch (e) { showErr(err, e.message); }
       } })],
     });
   }
 
-  async function fullModal(file, info) {
+  async function fullModal(file, info, src) {
     const m = info.manifest || {};
     const err = errLine();
     const [rr, ss] = await Promise.all([rootsList().catch(() => []), act('db.servers').catch(() => [])]);
@@ -189,7 +275,7 @@ export default function restore(el, ctx) {
         if (!databases.length && !roots.length) return showErr(err, t('Pilih minimal satu database atau folder.'));
         const ok = await confirmDialog({ title: t('Pulihkan {file}?', { file: file.name }), text: t('Database: {n}, folder: {m} akan dipulihkan. Isi database tujuan diganti dan file dengan nama sama ditimpa. Tindakan ini tidak bisa dibatalkan.', { n: databases.length, m: roots.length }), ok: t('Pulihkan'), danger: true, typeToConfirm: t('PULIHKAN') });
         if (!ok) return;
-        try { await act('backups.restore', { file: file.name, kind: 'full', databases, roots }); toast(t('Pemulihan dimulai.')); close(); load(); } catch (e) { showErr(err, e.message); }
+        try { await act('backups.restore', { ...src, kind: 'full', databases, roots }); toast(t('Pemulihan dimulai.')); close(); load(); } catch (e) { showErr(err, e.message); }
       } })],
     });
   }

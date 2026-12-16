@@ -133,7 +133,7 @@ vpsdash setup --dry-run                   # tulis file, jangan jalankan Docker
 | File | Folder yang diizinkan; buka/edit, upload drag & drop, unduh (folder jadi zip), buat, ganti nama, pindah, salin, hapus, chmod, kompres/ekstrak, cari |
 | Database | Postgres ditemukan otomatis; daftar database/tabel; telusuri baris; query SQL (baca-saja bawaan); dump `.sql.gz` |
 | Backup | Jadwal harian/mingguan/manual untuk database, folder, atau semua data sekaligus (semua database + semua folder dalam satu arsip); tombol **Backup sekarang** untuk backup manual sekali jalan dengan progres (jeda/lanjutkan) dan unduh otomatis ke perangkat tanpa disimpan di VPS; retensi; unduh/hapus |
-| Pulihkan | Admin: pulihkan backup dari VPS ini — database (.sql.gz), folder (.tar.gz), atau arsip lengkap (database + folder); konfirmasi ketik ulang |
+| Pulihkan | Admin: pulihkan backup dari VPS ini — database (.sql.gz), folder (.tar.gz), atau arsip lengkap (database + folder), termasuk upload file backup dari perangkat; hanya file bertanda tangan HMAC kunci VPS ini yang diterima; konfirmasi ketik ulang |
 | Cleaning | Analisis disk: cache APT/npm, log lama, `/tmp`, Trash, upload lama, image/container/volume/cache Docker; hapus dengan konfirmasi |
 | Terminal | Shell asli sebagai user Anda + sesi Claude Code satu klik; beberapa tab; sesi tetap jalan saat browser ditutup; upload gambar |
 | AI Router | Kelola `~/ai-router` (OmniRoute), pilih provider/model Claude Code, lihat pemakaian AI (opsional) |

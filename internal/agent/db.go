@@ -315,16 +315,24 @@ func (a *Agent) registerDB() {
 				}
 				ts := time.Now().Format("20060102-150405")
 				name := fmt.Sprintf("%s_%s_%s.sql.gz", s.Name, q.DB, ts)
+				gz := gzip.NewWriter(c.W)
+				sw, err := newSigWriter(gz, a.backups.sigKey)
+				if err != nil {
+					_ = gz.Close()
+					return nil, err
+				}
 				h := c.W.Header()
 				h.Set("Content-Type", "application/gzip")
 				h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
-				gz := gzip.NewWriter(c.W)
-				code, stderr, err := a.docker.Exec(c.Ctx, s.Name, []string{"pg_dump", "-U", s.User, "-d", q.DB, "--no-password"}, nil, gz)
+				code, stderr, err := a.docker.Exec(c.Ctx, s.Name, []string{"pg_dump", "-U", s.User, "-d", q.DB, "--no-password"}, nil, sw)
 				if err != nil {
 					return nil, err
 				}
 				if code != 0 {
 					return nil, &Error{500, "pg_dump gagal: " + strings.TrimSpace(stderr)}
+				}
+				if err := sw.finish(); err != nil {
+					return nil, err
 				}
 				return nil, gz.Close()
 			}},
@@ -340,22 +348,23 @@ func isTag(s string) bool {
 	return false
 }
 
-// pgDumpTo streams a gzip'd plain dump of db to w.
-func (a *Agent) pgDumpTo(ctx context.Context, server, db string, w io.Writer) error {
-	return a.pgDumpToProgress(ctx, server, db, w, nil)
-}
-
-// pgDumpToProgress is pgDumpTo with an optional callback for the raw dump
-// bytes produced (before gzip), used to drive the progress bar.
-func (a *Agent) pgDumpToProgress(ctx context.Context, server, db string, w io.Writer, onBytes func(int64)) error {
+// pgDumpToProgress streams a signed gzip'd plain dump of db to w, with an
+// optional callback for the raw dump bytes produced (before gzip) used by the
+// progress bar.
+func (a *Agent) pgDumpToProgress(ctx context.Context, server, db string, w io.Writer, onBytes func(int64), sigKey []byte) error {
 	s, err := a.pgServer(ctx, server)
 	if err != nil {
 		return err
 	}
 	gz := gzip.NewWriter(w)
-	var out io.Writer = gz
+	sw, err := newSigWriter(gz, sigKey)
+	if err != nil {
+		_ = gz.Close()
+		return err
+	}
+	var out io.Writer = sw
 	if onBytes != nil {
-		out = &progressWriter{w: gz, add: onBytes}
+		out = &progressWriter{w: sw, add: onBytes}
 	}
 	code, stderr, err := a.docker.Exec(ctx, s.Name, []string{"pg_dump", "-U", s.User, "-d", db, "--no-password"}, nil, out)
 	if err != nil {
@@ -363,6 +372,9 @@ func (a *Agent) pgDumpToProgress(ctx context.Context, server, db string, w io.Wr
 	}
 	if code != 0 {
 		return fmt.Errorf("pg_dump gagal: %s", strings.TrimSpace(stderr))
+	}
+	if err := sw.finish(); err != nil {
+		return err
 	}
 	return gz.Close()
 }
