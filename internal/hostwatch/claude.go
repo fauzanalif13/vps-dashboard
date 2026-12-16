@@ -107,11 +107,88 @@ func tailAssistantSummary(path string) string {
 		lines = lines[1:]
 	}
 	for i := len(lines) - 1; i >= 0; i-- {
-		if txt := assistantTextFromLine(lines[i]); txt != "" {
+		if txt := previewTextFromLine(lines[i]); txt != "" {
 			return txt
 		}
 	}
 	return ""
+}
+
+// previewTextFromLine gives a short description of the newest assistant
+// activity, falling back to thinking or tool_use while Claude is still
+// working (before a final text block exists).
+func previewTextFromLine(line []byte) string {
+	if txt := assistantTextFromLine(line); txt != "" {
+		return txt
+	}
+	var m struct {
+		Type        string `json:"type"`
+		IsSidechain bool   `json:"isSidechain"`
+		Message     struct {
+			Role    string          `json:"role"`
+			Content json.RawMessage `json:"content"`
+		} `json:"message"`
+	}
+	if json.Unmarshal(line, &m) != nil || m.IsSidechain {
+		return ""
+	}
+	if m.Type != "assistant" && m.Message.Role != "assistant" {
+		return ""
+	}
+	var blocks []struct {
+		Type     string `json:"type"`
+		Text     string `json:"text"`
+		Thinking string `json:"thinking"`
+		Name     string `json:"name"`
+		Input    struct {
+			Command     string `json:"command"`
+			Description string `json:"description"`
+			FilePath    string `json:"file_path"`
+		} `json:"input"`
+	}
+	if json.Unmarshal(m.Message.Content, &blocks) != nil {
+		return ""
+	}
+	for i := len(blocks) - 1; i >= 0; i-- {
+		b := blocks[i]
+		switch b.Type {
+		case "text":
+			if s := strings.TrimSpace(b.Text); s != "" {
+				return s
+			}
+		case "tool_use":
+			arg := b.Input.Description
+			if arg == "" {
+				arg = b.Input.FilePath
+			}
+			if arg == "" {
+				arg = b.Input.Command
+			}
+			if len([]rune(arg)) > 120 {
+				arg = string([]rune(arg)[:120]) + "…"
+			}
+			arg = strings.Join(strings.Fields(arg), " ")
+			if b.Name != "" && arg != "" {
+				return b.Name + ": " + arg
+			}
+			if b.Name != "" {
+				return b.Name
+			}
+		case "thinking":
+			if s := oneLine(b.Thinking, 140); s != "" {
+				return s
+			}
+		}
+	}
+	return ""
+}
+
+func oneLine(s string, max int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > max {
+		return string(r[:max]) + "…"
+	}
+	return s
 }
 
 func assistantTextFromLine(line []byte) string {

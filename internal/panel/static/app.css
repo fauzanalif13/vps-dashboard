@@ -496,3 +496,19 @@ td.bad { color: var(--bad); font-weight: 700; }
 .notify-split { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 20px; align-items: start; }
 @media (max-width: 900px) { .notify-split { grid-template-columns: minmax(0, 1fr); } }
 .note-preview { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--card2); border: 1.5px solid var(--line); border-radius: var(--r-mid); padding: 14px 18px; font: 400 13.5px/1.55 var(--sans); min-height: 46px; }
+
+/* ---------- Sidebar: submenu Notifikasi ---------- */
+.navgroup { display: flex; flex-direction: column; }
+.navgroup .nav-parent { position: relative; }
+.navchev { margin-left: auto; display: inline-flex; opacity: .65; transition: transform .15s ease; }
+.navgroup:hover .navchev, .navgroup:focus-within .navchev { transform: rotate(180deg); }
+.nav.on .navchev { opacity: 1; }
+.subnav { display: none; flex-direction: column; gap: 2px; margin: 2px 0 6px 25px; padding-left: 12px; border-left: 1.5px solid var(--line); }
+.navgroup:hover > .subnav, .navgroup:focus-within > .subnav { display: flex; }
+.nav.subnav-item { padding: 7px 12px; font-size: 13px; font-weight: 600; color: var(--muted); border-radius: 10px; }
+.nav.subnav-item:hover { color: var(--ink); background: var(--hover); }
+.nav.subnav-item.on { color: var(--accent-text); background: var(--accent-soft); }
+.nav.subnav-item .subdot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .55; flex: none; }
+.nav.subnav-item.on .subdot { opacity: 1; }
+.app.collapsed .subnav { display: none !important; }
+@media (max-width: 900px) { .app.open .navgroup .subnav { display: flex; } }
