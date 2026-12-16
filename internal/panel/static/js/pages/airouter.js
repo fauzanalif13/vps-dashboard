@@ -214,7 +214,7 @@ export default function airouter(el, ctx) {
     h('div', { class: 'cardhead' }, h('h2', null, title), aside),
     h('div', { class: 'ar-body' }, ...body));
 
-  el.append(h('div', { class: 'ar' },
+  el.append(h('div', { class: 'ar', dataset: { tour: 'airouter-main' } },
     h('div', { class: 'head', style: { margin: '8px 0 10px' } }, h('h1', { class: 'display md' }, t('AI Router') + ' ', activeLabel),
       h('div', { class: 'chips' }, toggleBtn,
         h('a', { class: 'btn primary', href: base + '/', target: '_blank', rel: 'noopener noreferrer' }, h('span', { class: 'bi' }, icon('link', 16)), t('Buka dashboard router')))),

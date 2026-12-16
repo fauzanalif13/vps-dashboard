@@ -16,7 +16,7 @@ export default function restore(el, ctx) {
   const info = h('div', { class: 'chips' });
   head.append(info);
   const stateCard = h('div', { class: 'card flat', style: { marginBottom: '20px' } });
-  const filesCard = h('div', { class: 'card flat' });
+  const filesCard = h('div', { class: 'card flat', dataset: { tour: 'restore-files' } });
   const uploadsCard = h('div', { class: 'card flat', style: { marginTop: '20px' } });
   el.append(head, stateCard, filesCard, uploadsCard);
   let data = null;

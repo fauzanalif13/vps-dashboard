@@ -117,7 +117,7 @@ export default function monitor(el, ctx) {
   let range = '1d';
   let rep = null, seq = 0, busy = false, sortBy = 'mem';
   const head = h('div', { class: 'head' });
-  const controls = h('div', { class: 'row wrap', style: { gap: '12px', alignItems: 'center', margin: '4px 0 18px' } });
+  const controls = h('div', { class: 'row wrap', style: { gap: '12px', alignItems: 'center', margin: '4px 0 18px' }, dataset: { tour: 'monitor-controls' } });
   const body = h('div', { class: 'stack', style: { gap: '20px' } });
   const [a, b] = titleParts(t('Source |Monitoring.'));
   clear(head, h('h1', { class: 'display md' }, a, h('em', null, b)), h('div', { class: 'chips', id: 'monchips' }));

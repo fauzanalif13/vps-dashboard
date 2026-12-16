@@ -437,6 +437,7 @@ function openTour(ctx, startAt = 0) {
     if (moveT) cancelAnimationFrame(moveT);
     moveT = requestAnimationFrame(placeSpot);
   };
+  const onHash = () => { hlTarget = null; spot.hidden = true; };
   const onKey = (e) => {
     if (closed) return;
     if (e.key === 'Escape') { e.preventDefault(); close(); return; }
@@ -480,6 +481,7 @@ function openTour(ctx, startAt = 0) {
     clearTimeout(findT);
     if (moveT) cancelAnimationFrame(moveT);
     document.removeEventListener('keydown', onKey);
+    window.removeEventListener('hashchange', onHash);
     window.removeEventListener('scroll', onMove, true);
     window.removeEventListener('resize', onMove);
     card.remove();
@@ -514,6 +516,7 @@ function openTour(ctx, startAt = 0) {
   };
 
   document.addEventListener('keydown', onKey);
+  window.addEventListener('hashchange', onHash);
   window.addEventListener('scroll', onMove, true);
   window.addEventListener('resize', onMove);
   document.body.append(spot, card);

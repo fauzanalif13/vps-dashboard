@@ -14,7 +14,7 @@ export default function databases(el, ctx) {
   const head = h('div', { class: 'head' }, h('h1', { class: 'display md' }, ta, h('em', null, tb)));
   const servers = h('div', { class: 'chips' });
   head.append(servers);
-  const body = h('div', { class: 'stack', style: { gap: '20px' } });
+  const body = h('div', { class: 'stack', style: { gap: '20px' }, dataset: { tour: 'db-body' } });
   el.append(head, body);
   let serverList = [];
 

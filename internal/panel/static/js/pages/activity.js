@@ -14,7 +14,7 @@ export default function activity(el) {
   el.append(
     h('div', { class: 'head' }, h('h1', { class: 'display md' }, tA, h('em', null, tB)), chain),
     h('p', { class: 'sub' }, t('Setiap perubahan dan setiap pembacaan data sensitif dicatat oleh agent sebelum dijalankan. Tiap baris membawa hash baris sebelumnya, jadi baris yang dihapus atau diubah akan ketahuan.')),
-    h('div', { class: 'card flat' },
+    h('div', { class: 'card flat', dataset: { tour: 'activity-card' } },
       h('div', { class: 'cardhead' }, search, h('span', { class: 'spacer' }), pager),
       h('div', { class: 'tablewrap' }, h('table', { class: 't' },
         h('thead', null, h('tr', null, h('th', null, t('Waktu')), h('th', null, t('Pengguna¦user')), h('th', null, t('Aksi')), h('th', null, t('Target')), h('th', null, t('Hasil')))),

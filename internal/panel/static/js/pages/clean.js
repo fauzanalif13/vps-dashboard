@@ -23,7 +23,7 @@ function pathCell(paths) {
 export default function clean(el, ctx) {
   const admin = can(ctx.user, 'admin');
   const summary = h('div', { class: 'grid g3', style: { marginBottom: '20px' } });
-  const dockerCard = h('div', { class: 'card flat', style: { marginBottom: '20px' } });
+  const dockerCard = h('div', { class: 'card flat', style: { marginBottom: '20px' }, dataset: { tour: 'clean-docker' } });
   const filesCard = h('div', { class: 'card flat', style: { marginBottom: '20px' } });
   const bigCard = h('div', { class: 'card flat' });
 

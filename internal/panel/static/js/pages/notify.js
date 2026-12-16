@@ -60,7 +60,7 @@ export default function notifyPage(el, ctx) {
   el.append(
     h('div', { class: 'head' },
       h('h1', { class: 'display md' }, a, h('em', null, b)),
-      h('div', { class: 'chips' }, seg(tabs.map((x) => [x[0], t(x[1])]), tab, (k) => ctx.go('#/notify/' + k)))),
+      h('div', { class: 'chips', dataset: { tour: 'notify-tabs' } }, seg(tabs.map((x) => [x[0], t(x[1])]), tab, (k) => ctx.go('#/notify/' + k)))),
     h('p', { class: 'sub' }, t('Catatan kegiatan yang berjalan di VPS, notifikasi WhatsApp lewat wa-go, template dan kategori pesan yang bisa diatur, serta bot asisten WA.')),
     body);
   const views = { ringkasan, kegiatan, whatsapp, penerima, pesan, bot, pengaturan };
@@ -73,9 +73,9 @@ export default function notifyPage(el, ctx) {
 
 function ringkasan(el) {
   let timer = null, stopped = false, tick = 0;
-  const cards = h('div', { class: 'grid g4' });
+  const cards = h('div', { class: 'grid g4', dataset: { tour: 'notify-stats' } });
   const running = h('div', { class: 'grid g2', style: { marginTop: '20px' } });
-  const logCard = h('div', { class: 'card flat', style: { marginTop: '20px' } });
+  const logCard = h('div', { class: 'card flat', style: { marginTop: '20px' }, dataset: { tour: 'notify-log' } });
   el.append(cards, running, logCard);
 
   const drawStats = (st) => {
@@ -219,7 +219,7 @@ function kegiatan(el) {
     ...['terkirim', 'sebagian', 'menunggu', 'gagal', 'tercatat'].map((s) => h('option', { value: s }, t(s))));
   const pager = h('div', { class: 'row' });
   const tbody = h('tbody');
-  const card = h('div', { class: 'card flat' },
+  const card = h('div', { class: 'card flat', dataset: { tour: 'notify-kegiatan' } },
     h('div', { class: 'cardhead' }, h('h2', null, t('Catatan Kegiatan')), selectCat, selectStatus, h('span', { class: 'spacer' }), pager),
     h('div', { class: 'tablewrap' }, h('table', { class: 't' },
       h('thead', null, h('tr', null, h('th', null, t('Waktu')), h('th', null, t('Kategori')), h('th', null, t('Kegiatan')), h('th', null, t('Status')))),
@@ -272,7 +272,7 @@ function whatsapp(el, ctx, admin) {
   if (!admin) { el.append(empty(t('Hanya admin'), t('Pengaturan WhatsApp hanya untuk admin.'))); return; }
   let stopped = false, timer = null, wa = null, config = null;
   let mode = 'qr', code = '', phone = '', busy = false;
-  const conn = h('div');
+  const conn = h('div', { dataset: { tour: 'notify-wa' } });
   const testCard = h('div');
   el.append(h('div', { class: 'grid g2' }, conn, h('div', { class: 'stack', style: { gap: '20px' } }, testCard)));
 
@@ -640,7 +640,7 @@ function pesan(el, ctx, admin) {
 function bot(el, ctx, admin) {
   if (!admin) { el.append(empty(t('Hanya admin'), t('Pengaturan bot hanya untuk admin.'))); return; }
   let config = null;
-  const wrap = h('div', { class: 'stack', style: { gap: '20px' } });
+  const wrap = h('div', { class: 'stack', style: { gap: '20px' }, dataset: { tour: 'notify-bot' } });
   el.append(wrap);
 
   const draw = () => {

@@ -13,7 +13,7 @@ export default function docker(el, ctx) {
   const [ta, tb] = titleParts(t('Docker |container.'));
   el.append(
     h('div', { class: 'head' }, h('h1', { class: 'display md' }, ta, h('em', null, tb)),
-      h('div', { class: 'chips' }, seg([['containers', t('Container')], ['images', t('Image')], ['volumes', t('Volume')], ['networks', t('Network')]], tab, (k) => ctx.go('#/docker/' + k)))),
+      h('div', { class: 'chips', dataset: { tour: 'docker-tabs' } }, seg([['containers', t('Container')], ['images', t('Image')], ['volumes', t('Volume')], ['networks', t('Network')]], tab, (k) => ctx.go('#/docker/' + k)))),
     body);
   if (tab === 'images') return images(body, ctx);
   if (tab === 'volumes') return volumes(body);
@@ -29,7 +29,7 @@ function containers(el, ctx) {
   const search = h('input', { class: 'field sm', placeholder: t('Cari container…'), style: { maxWidth: '260px' }, oninput: () => { filter = search.value.toLowerCase(); draw(); } });
   const summary = h('span', { class: 'muted' });
   const tbody = h('tbody');
-  const card = h('div', { class: 'card flat' },
+  const card = h('div', { class: 'card flat', dataset: { tour: 'docker-list' } },
     h('div', { class: 'cardhead' }, h('h2', null, t('Container')), summary, h('span', { class: 'spacer' }), search),
     h('div', { class: 'tablewrap' }, h('table', { class: 't' },
       h('thead', null, h('tr', null, h('th', null, t('Nama')), h('th', { class: 'hide-sm' }, t('Image')), h('th', null, t('Status')), h('th', { class: 'num' }, t('CPU')), h('th', { class: 'num' }, t('Memori')), h('th', { class: 'hide-sm' }, t('Port')), h('th', { class: 'act' }, ''))),

@@ -22,7 +22,7 @@ export default function files(el, ctx) {
   const selbar = h('div', { class: 'selbar', hidden: true });
   const tbody = h('tbody');
   const status = h('div', { class: 'muted', style: { padding: '12px 24px', fontSize: '12.5px' } });
-  const card = h('div', { class: 'card flat' },
+  const card = h('div', { class: 'card flat', dataset: { tour: 'files-card' } },
     h('div', { class: 'cardhead' }, crumbs, toolbar),
     selbar,
     h('div', { class: 'tablewrap' }, h('table', { class: 't' },

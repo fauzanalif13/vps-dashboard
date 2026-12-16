@@ -11,9 +11,9 @@ export default function settings(el, ctx) {
   let tab = ctx.route.rest[0] || tabs[0][0];
   if (!tabs.find((x) => x[0] === tab)) tab = tabs[0][0];
   const [ha, hb] = titleParts(t('Peng|aturan.'));
-  const body = h('div');
+  const body = h('div', { dataset: { tour: 'settings-body' } });
   el.append(h('div', { class: 'head' }, h('h1', { class: 'display md' }, ha, h('em', null, hb)),
-    h('div', { class: 'chips' }, seg(tabs.map((x) => [x[0], t(x[1])]), tab, (x) => ctx.go('#/settings/' + x)))), body);
+    h('div', { class: 'chips', dataset: { tour: 'settings-tabs' } }, seg(tabs.map((x) => [x[0], t(x[1])]), tab, (x) => ctx.go('#/settings/' + x)))), body);
   const views = { general, files, docker, db, backup, users, account };
   views[tab](body, ctx);
 }

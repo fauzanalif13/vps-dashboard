@@ -86,7 +86,7 @@ export default function terminal(el, ctx) {
   const dropHint = h('div', { class: 'termdrop', hidden: true }, icon('upload', 28), h('b', null, t('Lepas untuk upload')), h('span', null, t('Path file langsung diketik ke terminal')));
   const box = h('div', { class: 'termbox' }, host, dropHint);
   const fileIn = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: () => { const f = [...fileIn.files]; fileIn.value = ''; if (f.length) sendFiles(f); } });
-  const card = h('div', { class: 'card flat termcard' });
+  const card = h('div', { class: 'card flat termcard', dataset: { tour: 'term-card' } });
   const chip = h('span', { class: 'chip' }, h('span', { class: 'dot' }), t('Memeriksa…'));
   // The model OmniRoute actually routed the newest request to. Claude Code
   // itself only sees "auto", so this is read from the router's call log.

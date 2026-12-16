@@ -496,3 +496,16 @@ td.bad { color: var(--bad); font-weight: 700; }
 .notify-split { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 20px; align-items: start; }
 @media (max-width: 900px) { .notify-split { grid-template-columns: minmax(0, 1fr); } }
 .note-preview { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--card2); border: 1.5px solid var(--line); border-radius: var(--r-mid); padding: 14px 18px; font: 400 13.5px/1.55 var(--sans); min-height: 46px; }
+
+/* ---------- Tur cepat (floating tour) ---------- */
+.tour-spot { position: fixed; z-index: 45; pointer-events: none; border-radius: 20px; border: 2px solid var(--accent); box-shadow: 0 0 0 9999px rgba(8, 8, 10, .58); transition: left .22s ease, top .22s ease, width .22s ease, height .22s ease, opacity .2s; }
+.tour-card { position: fixed; right: 24px; bottom: 24px; z-index: 70; width: min(420px, calc(100vw - 48px)); max-height: min(70dvh, 560px); overflow: auto; background: var(--card); border: 1.5px solid var(--line); border-radius: 26px; box-shadow: 0 24px 60px rgba(0, 0, 0, .45); padding: 18px 20px; outline: none; }
+.tour-card .tour-tips { background: var(--card2); border: 1.5px solid var(--line-soft, var(--line)); border-radius: 16px; padding: 10px 14px; }
+.tour-card .btn.sm { min-height: 34px; }
+@media (max-width: 900px) {
+  .tour-card { left: 12px; right: 12px; bottom: calc(78px + env(safe-area-inset-bottom)); width: auto; max-height: 46dvh; border-radius: 22px; padding: 14px 16px; }
+  .tour-spot { border-radius: 16px; }
+}
+@media (max-width: 900px) and (orientation: landscape) and (max-height: 500px) {
+  .tour-card { bottom: calc(12px + env(safe-area-inset-bottom)); max-height: 60dvh; }
+}

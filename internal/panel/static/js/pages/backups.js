@@ -43,7 +43,7 @@ export default function backups(el, ctx) {
   const info = h('div', { class: 'chips' });
   head.append(info);
   const progressCard = h('div', { class: 'card flat' });
-  const jobsCard = h('div', { class: 'card flat', style: { marginTop: '20px' } });
+  const jobsCard = h('div', { class: 'card flat', style: { marginTop: '20px' }, dataset: { tour: 'backups-jobs' } });
   const filesCard = h('div', { class: 'card flat', style: { marginTop: '20px' } });
   el.append(head, progressCard, jobsCard, filesCard);
   let data = null;

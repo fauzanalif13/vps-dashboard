@@ -198,5 +198,5 @@ export default function docs(el) {
       quick('1', t('Claude dengan model tertentu'), t('Terminal → Provider → Model → Claude Code.')),
       quick('2', t('Ganti model semua sesi baru'), t('AI Router atau Terminal → pilih model (Terminal menyimpan otomatis).')),
       quick('3', t('Lihat pemakaian'), t('AI Router → Pemakaian AI → pilih 24 jam / 7 / 30 hari.'))),
-    h('div', { class: 'docwrap' }, nav, main));
+    h('div', { class: 'docwrap', dataset: { tour: 'docs-wrap' } }, nav, main));
 }
