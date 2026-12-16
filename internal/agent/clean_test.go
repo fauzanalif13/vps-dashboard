@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"os"
@@ -30,6 +31,69 @@ func TestWalkUsage(t *testing.T) {
 	size, count, truncated := walkSum(dir, time.Now().Add(time.Second), 1000, regular)
 	if size != 350 || count != 2 || truncated {
 		t.Fatalf("walkUsage = %d %d %v, want 350 2 false", size, count, truncated)
+	}
+}
+
+func TestEntryCollectorKeepsLargest(t *testing.T) {
+	ec := &entryCollector{}
+	for i := 1; i <= cleanEntryLimit+20; i++ {
+		ec.add("f", int64(i))
+	}
+	got := ec.list()
+	if len(got) != cleanEntryLimit {
+		t.Fatalf("len = %d, want %d", len(got), cleanEntryLimit)
+	}
+	for i := 1; i < len(got); i++ {
+		if got[i-1].Size < got[i].Size {
+			t.Fatalf("entries not sorted descending at %d", i)
+		}
+	}
+	if got[0].Size != cleanEntryLimit+20 || got[len(got)-1].Size != 21 {
+		t.Fatalf("range = %d..%d, want %d..21", got[len(got)-1].Size, got[0].Size, cleanEntryLimit+20)
+	}
+}
+
+func TestBuildDockerItemsMatchesPrune(t *testing.T) {
+	const raw = `{
+		"Images": [
+			{"Id":"sha256:aaaa1111bbbb2222","RepoTags":null,"Size":1000,"SharedSize":600},
+			{"Id":"sha256:cccc3333dddd4444","RepoTags":["app:latest"],"Size":5000,"SharedSize":0}
+		],
+		"Containers": [
+			{"Id":"c1","Names":["/old"],"State":"exited","SizeRw":300},
+			{"Id":"c2","Names":["/live"],"State":"running","SizeRw":900}
+		],
+		"Volumes": [
+			{"Name":"unused","Options":null,"UsageData":{"Size":400,"RefCount":0}},
+			{"Name":"withopts","Options":{"o":"bind"},"UsageData":{"Size":500,"RefCount":0}},
+			{"Name":"used","Options":null,"UsageData":{"Size":600,"RefCount":1}}
+		],
+		"BuildCache": [
+			{"ID":"b1","Size":70,"InUse":false,"Shared":false,"Type":"regular","Description":"RUN build"},
+			{"ID":"b2","Size":800,"InUse":false,"Shared":true,"Type":"regular","Description":"shared layer"},
+			{"ID":"b3","Size":90,"InUse":true,"Shared":false,"Type":"regular","Description":"active"}
+		]
+	}`
+	var df dockerDF
+	if err := json.Unmarshal([]byte(raw), &df); err != nil {
+		t.Fatal(err)
+	}
+	items := buildDockerItems(df)
+	byID := map[string]cleanItem{}
+	for _, it := range items {
+		byID[it.ID] = it
+	}
+	if it := byID["docker-images"]; it.Size != 400 || it.Count != 1 || len(it.Entries) != 1 {
+		t.Fatalf("docker-images = %+v", it)
+	}
+	if it := byID["docker-build"]; it.Size != 70 || it.Count != 1 || it.Entries[0].Name != "RUN build" {
+		t.Fatalf("docker-build = %+v", it)
+	}
+	if it := byID["docker-containers"]; it.Size != 300 || it.Count != 1 || it.Entries[0].Name != "old" || it.Entries[0].Meta != "exited" {
+		t.Fatalf("docker-containers = %+v", it)
+	}
+	if it := byID["docker-volumes"]; it.Size != 400 || it.Count != 1 || it.Entries[0].Name != "unused" {
+		t.Fatalf("docker-volumes = %+v", it)
 	}
 }
 
