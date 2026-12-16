@@ -34,7 +34,7 @@ type cleanItem struct {
 	Category  string       `json:"category"` // docker | cache | files
 	Paths     []string     `json:"paths"`
 	Size      int64        `json:"size"`
-	Count     int        `json:"count"`
+	Count     int          `json:"count"`
 	Deletable bool         `json:"deletable"`
 	Dangerous bool         `json:"dangerous"` // needs the user to type the name
 	Desc      string       `json:"desc"`

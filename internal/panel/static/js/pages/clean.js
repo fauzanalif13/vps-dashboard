@@ -30,7 +30,7 @@ function itemTitle(it, onOpen) {
 
 function itemDesc(it) {
   if (!it.desc) return null;
-  return h('div', { class: 'hint', style: { marginTop: '5px', maxWidth: '520px', display: '-webkit-box', WebkitLineClamp: '2', WebkitBoxOrient: 'vertical', overflow: 'hidden' } }, t(it.desc));
+  return h('div', { class: 'hint', title: t(it.desc), style: { marginTop: '5px', maxWidth: '520px', display: '-webkit-box', webkitLineClamp: '2', webkitBoxOrient: 'vertical', overflow: 'hidden' } }, t(it.desc));
 }
 
 export default function clean(el, ctx) {
