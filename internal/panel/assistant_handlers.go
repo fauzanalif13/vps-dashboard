@@ -2,11 +2,9 @@ package panel
 
 import (
 	"context"
-	"fmt"
 	"html"
 	"net/http"
 	"net/url"
-	"sort"
 	"strings"
 	"time"
 )
@@ -368,12 +366,4 @@ func (s *Server) handleAssistantGoogleDisconnect(w http.ResponseWriter, r *http.
 	s.note(r, userOf(r).Username, "assistant.google.disconnect", acc.Email, "ok", "")
 	writeJSON(w, 200, map[string]any{"ok": true, "accounts": s.assistantPublicAccounts()})
 	return nil
-}
-
-// sortedAccounts keeps a deterministic order for callers that only need the
-// count/list of linked accounts.
-func sortedAccounts(accs []GoogleAccount) []GoogleAccount {
-	out := append([]GoogleAccount(nil), accs...)
-	sort.SliceStable(out, func(i, j int) bool { return out[i].ConnectedAt > out[j].ConnectedAt })
-	return out
 }

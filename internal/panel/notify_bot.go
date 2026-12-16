@@ -103,7 +103,8 @@ func (s *Server) handleWAInbound(w http.ResponseWriter, r *http.Request) {
 	pushName := ev.Payload.Data.PushName
 	text := ev.Payload.Body
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		// /ai bisa menjalankan beberapa langkah tool, jadi beri waktu lebih.
+		ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
 		defer cancel()
 		s.notify.handleWAInboundMessage(ctx, from, pushName, text)
 	}()
@@ -252,6 +253,19 @@ func (n *notifyService) botReply(ctx context.Context, chatID, phone, pushName, b
 		res = botGenResult{
 			Intent: "terminal_forward", Source: "command",
 			Reply: n.handleTerminalForward(ctx, rawTrim, server, bot),
+		}
+	} else if lowerRaw == "/ai" || strings.HasPrefix(lowerRaw, "/ai ") {
+		// Jembatan ke AI Assistant: memakai sesi WhatsApp yang sama dengan
+		// Notifikasi; percakapannya juga muncul di menu AI Assistant.
+		res = botGenResult{Intent: "assistant", Source: "ai"}
+		if n.s.assistant == nil || !n.s.feats.has("assistant") {
+			res.Reply = "AI Assistant belum diaktifkan di dashboard ini."
+		} else {
+			q := strings.TrimSpace(rawTrim[3:])
+			res.Reply = n.s.assistant.waReply(ctx, phone, pushName, q)
+			if !strings.HasPrefix(res.Reply, "Tulis pertanyaan") {
+				res.Reply = "*AI Assistant*\n" + res.Reply
+			}
 		}
 	} else {
 		res = n.botGenerate(ctx, bot, phone, pushName, text)

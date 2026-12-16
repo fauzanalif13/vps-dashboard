@@ -14,6 +14,7 @@ import airouter from './pages/airouter.js';
 import clean from './pages/clean.js';
 import docs from './pages/docs.js';
 import notifyPage from './pages/notify.js';
+import assistantPage from './pages/assistant.js';
 
 const root = document.getElementById('root');
 const AUTHOR = 'Fauzan Alif Anwar';
@@ -31,6 +32,7 @@ const NAV = [
   ['Platform', [
     ['overview', 'Ringkasan', 'grid', 'viewer', overview],
     ['notify', 'Notifikasi', 'bell', 'viewer', notifyPage],
+    ['assistant', 'AI Assistant', 'sparkles', 'admin', assistantPage],
     ['monitor', 'Source Monitoring', 'monitor', 'viewer', monitor],
     ['docker', 'Docker', 'box', 'viewer', docker],
     ['files', 'Berkas', 'folder', 'operator', files],

@@ -1,0 +1,83 @@
+// English strings for the AI Assistant page. Missing entries fall back to Indonesian.
+export default {
+  'AI |Assistant.': 'AI |Assistant.',
+  'AI Assistant': 'AI Assistant',
+  'AI Assistant hanya untuk admin.': 'AI Assistant is for admins only.',
+  'Asisten AI yang terhubung ke model AI router VPS, Notifikasi WhatsApp, dan akun Google (Drive, Calendar, Maps). Semua bisa dikelola lewat chat.':
+    'An AI assistant connected to the VPS AI router model, WhatsApp Notifications, and your Google accounts (Drive, Calendar, Maps). Everything can be managed through chat.',
+  'Chat': 'Chat', 'Akun Google': 'Google Accounts', 'Pengaturan': 'Settings',
+  'Kamu': 'You', 'Percakapan': 'Conversations', 'Percakapan baru': 'New conversation',
+  'Baru': 'New', 'Belum ada percakapan.': 'No conversations yet.',
+  '{n} pesan': '{n} messages', 'Hapus percakapan?': 'Delete conversation?',
+  'Hapus percakapan': 'Delete conversation',
+  'Seluruh pesan di percakapan ini akan dihapus permanen.': 'All messages in this conversation will be permanently deleted.',
+  'Hapus': 'Delete', 'Kosongkan pesan': 'Clear messages',
+  'Kosongkan percakapan ini?': 'Clear this conversation?',
+  'Semua pesan di percakapan ini akan dihapus.': 'All messages in this conversation will be deleted.',
+  'Kosongkan': 'Clear',
+  'Tulis pesan… (Enter kirim, Shift+Enter baris baru)': 'Type a message… (Enter to send, Shift+Enter for a new line)',
+  'Kirim': 'Send', 'Model: {m}': 'Model: {m}', '{n} tool': '{n} tools',
+  'Sesi WhatsApp bersama dengan Notifikasi': 'WhatsApp session shared with Notifications',
+  'Memakai model AI router VPS; aksi nyata dijalankan lewat tool dan tampil di percakapan.': 'Uses the VPS AI router model; real actions run through tools and appear in the conversation.',
+  'AI Assistant sedang berpikir dan menjalankan tool…': 'AI Assistant is thinking and running tools…',
+  'Mulai dengan menanyakan sesuatu, misalnya "buat acara rapat besok jam 9 di Calendar" atau "tambah penerima notifikasi 0812…".':
+    'Start by asking something, e.g. "create a meeting tomorrow at 9 in Calendar" or "add notification recipient 0812…".',
+  'Chat WhatsApp': 'WhatsApp chat', 'Tersambung': 'Connected',
+  'Menunggu QR': 'Waiting for QR', 'Menyiapkan…': 'Preparing…', 'Belum tersambung': 'Not linked',
+  'Gagal': 'Failed', 'Gateway tidak terjangkau': 'Gateway unreachable', 'Belum dikonfigurasi': 'Not configured',
+  'Akun Google tertaut': 'Linked Google accounts', '{n} akun': '{n} accounts',
+  'Akun yang ditautkan memberi AI Assistant akses Google Drive dan Google Calendar. Anda bisa menautkan lebih dari satu akun Google.':
+    'Linked accounts give AI Assistant access to Google Drive and Google Calendar. You can link more than one Google account.',
+  'Google Client ID dan Google Client Secret belum diisi. Buat OAuth Client (Web application) di Google Cloud Console, lalu isi di tab Pengaturan bersama Redirect URI di bawah.':
+    'Google Client ID and Client Secret are not set yet. Create an OAuth Client (Web application) in Google Cloud Console, then fill it in under Settings together with the Redirect URI below.',
+  'Redirect URI (daftarkan persis di Google Cloud Console)': 'Redirect URI (register exactly this in Google Cloud Console)',
+  'Google Cloud Console › APIs & Services › Credentials › OAuth 2.0 Client (Web application) › Authorized redirect URIs.':
+    'Google Cloud Console › APIs & Services › Credentials › OAuth 2.0 Client (Web application) › Authorized redirect URIs.',
+  'Pilih akun (opsional)': 'Choose account (optional)',
+  'Biarkan kosong untuk memilih akun mana saja saat login Google.': 'Leave empty to pick any account during Google sign-in.',
+  'Tautkan akun Google': 'Link Google account',
+  'Belum ada akun Google tertaut': 'No Google account linked yet',
+  'Tekan "Tautkan akun Google" untuk memberi izin Drive dan Calendar.': 'Press "Link Google account" to grant Drive and Calendar access.',
+  'Putuskan': 'Disconnect', 'Putuskan akun {email}?': 'Disconnect {email}?',
+  'Izin Google untuk akun ini akan dicabut dan AI Assistant tidak bisa mengakses Drive/Calendar-nya lagi.':
+    'Google access for this account will be revoked and AI Assistant will no longer reach its Drive/Calendar.',
+  'Akun Google diputus.': 'Google account disconnected.',
+  'Akun Google berhasil ditautkan.': 'Google account linked.',
+  'Ditautkan {x}': 'Linked {x}',
+  'Google Maps': 'Google Maps', 'API key tersimpan': 'API key saved', 'Belum diisi': 'Not set',
+  'Google Maps memakai API key (bukan OAuth). Aktifkan Geocoding API, Places API, dan Directions API di Google Cloud Console, lalu simpan API key-nya di tab Pengaturan.':
+    'Google Maps uses an API key (not OAuth). Enable Geocoding API, Places API and Directions API in Google Cloud Console, then save the key under Settings.',
+  'Atur API key di Pengaturan': 'Set API key in Settings',
+  'Sesi WhatsApp (Notifikasi)': 'WhatsApp session (Notifications)',
+  'AI Assistant memakai sesi WhatsApp yang sama dengan Notifikasi: untuk mengirim pesan via tool dan menerima perintah lewat chat WA dengan awalan /ai. Satu login WhatsApp untuk semua fitur.':
+    'AI Assistant shares the WhatsApp session with Notifications: to send messages via tools and accept commands over WhatsApp starting with /ai. One WhatsApp login for all features.',
+  'Nomor: +': 'Number: +',
+  'WhatsApp belum tersambung. Buka Notifikasi › WhatsApp untuk menautkan nomor.': 'WhatsApp is not connected yet. Open Notifications › WhatsApp to link a number.',
+  'Kelola WhatsApp': 'Manage WhatsApp',
+  'Model & percakapan': 'Model & conversation',
+  'AI Assistant memakai AI Router (OmniRoute) dengan API key yang sama seperti Claude Code. Kosongkan model untuk mengikuti model router aktif.':
+    'AI Assistant uses the AI Router (OmniRoute) with the same API key as Claude Code. Leave the model empty to follow the active router model.',
+  'Model AI': 'AI model', 'Kosongkan = ikuti model router': 'Empty = follow router model',
+  'Batas langkah tool': 'Tool step limit', 'Maksimal pemanggilan model per pesan (1–16).': 'Maximum model calls per message (1–16).',
+  'Temperature': 'Temperature', '0 = fokus dan konsisten, 1.5 = lebih kreatif.': '0 = focused and consistent, 1.5 = more creative.',
+  'Riwayat percakapan': 'Conversation history', 'Jumlah pesan terakhir yang dikirim sebagai konteks (0–40).': 'Number of recent messages sent as context (0–40).',
+  'Instruksi sistem tambahan': 'Extra system instructions',
+  'Opsional. Ditambahkan ke prompt bawaan, mis. gaya jawaban atau aturan khusus.': 'Optional. Appended to the built-in prompt, e.g. answer style or special rules.',
+  'Google OAuth (Drive & Calendar)': 'Google OAuth (Drive & Calendar)',
+  'Buat OAuth 2.0 Client ID tipe Web application di Google Cloud Console, aktifkan Google Drive API dan Google Calendar API, lalu daftarkan Redirect URI di bawah persis sama.':
+    'Create an OAuth 2.0 Client ID (Web application) in Google Cloud Console, enable the Google Drive API and Google Calendar API, then register the exact Redirect URI below.',
+  'URL publik dashboard': 'Dashboard public URL',
+  'Basis URL yang Anda pakai membuka dashboard, mis. https://host.tailnet.ts.net:8443. Kosongkan untuk mengikuti alamat permintaan.':
+    'Base URL you use to open the dashboard, e.g. https://host.tailnet.ts.net:8443. Leave empty to follow the request address.',
+  'Redirect URI': 'Redirect URI',
+  'Salin nilai ini ke Authorized redirect URIs di Google Cloud Console.': 'Copy this value to Authorized redirect URIs in Google Cloud Console.',
+  'Google Client ID': 'Google Client ID', 'Google Client Secret': 'Google Client Secret',
+  '•••• tersimpan — kosongkan untuk tetap': '•••• saved — leave empty to keep',
+  'Client Secret dari Google Cloud Console': 'Client Secret from Google Cloud Console',
+  'Hapus Client Secret yang tersimpan': 'Remove saved Client Secret',
+  'Google Maps Platform memakai API key. Aktifkan Geocoding API, Places API, dan Directions API untuk key ini.':
+    'Google Maps Platform uses an API key. Enable Geocoding API, Places API and Directions API for this key.',
+  'Maps API key': 'Maps API key', 'API key Google Maps Platform': 'Google Maps Platform API key',
+  'Hapus API key yang tersimpan': 'Remove saved API key',
+  'Simpan pengaturan': 'Save settings', 'Pengaturan AI Assistant disimpan.': 'AI Assistant settings saved.',
+};

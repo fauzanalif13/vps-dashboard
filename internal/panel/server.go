@@ -71,7 +71,8 @@ type Server struct {
 	modelsKey string
 	modelsVal []byte
 
-	notify *notifyService
+	notify    *notifyService
+	assistant *assistantService
 }
 
 const cookieName = "vd_session"
@@ -107,6 +108,11 @@ func Run(opt Options) error {
 		return err
 	}
 	s.notify = newNotifyService(s, nst)
+	ast, err := openAssistantStore(opt.DataDir)
+	if err != nil {
+		return err
+	}
+	s.assistant = newAssistantService(s, ast)
 	if st.userCount() == 0 {
 		s.setupToken = randomID(12)
 		opt.Log.Warn("BELUM ADA ADMIN. Buka dashboard lalu masukkan token setup ini", "token", s.setupToken)
@@ -237,6 +243,20 @@ func (s *Server) routes() http.Handler {
 	notify("POST /api/notify/wa/logout", s.admin(s.handleNotifyWALogout))
 	notify("POST /api/notify/wa/restart", s.admin(s.handleNotifyWARestart))
 	notify("GET /api/notify/wa/groups", s.admin(s.handleNotifyWAGroups))
+
+	// AI Assistant (Chat + tool calling + akun Google).
+	assist := func(pattern string, h http.Handler) { mux.Handle(pattern, s.feature([]string{"assistant"}, h)) }
+	assist("GET /api/assistant/config", s.admin(s.handleAssistantConfig))
+	assist("POST /api/assistant/settings", s.admin(s.handleAssistantSettings))
+	assist("GET /api/assistant/chats", s.admin(s.handleAssistantChats))
+	assist("POST /api/assistant/chats/new", s.admin(s.handleAssistantChatNew))
+	assist("POST /api/assistant/chats/delete", s.admin(s.handleAssistantChatDelete))
+	assist("GET /api/assistant/chat", s.admin(s.handleAssistantChatGet))
+	assist("POST /api/assistant/chat", s.admin(s.handleAssistantChatSend))
+	assist("POST /api/assistant/chat/clear", s.admin(s.handleAssistantChatClear))
+	assist("POST /api/assistant/google/connect", s.admin(s.handleAssistantGoogleConnect))
+	assist("POST /api/assistant/google/disconnect", s.admin(s.handleAssistantGoogleDisconnect))
+	assist("GET /api/assistant/google/callback", http.HandlerFunc(s.handleAssistantGoogleCallback))
 
 	return s.recoverer(s.headers(s.hostCheck(mux)))
 }

@@ -23,8 +23,9 @@ import docs from './i18n/en/docs.js';
 import server from './i18n/en/server.js';
 import monitor from './i18n/en/monitor.js';
 import notify from './i18n/en/notify.js';
+import assistant from './i18n/en/assistant.js';
 
-const EN = Object.assign({}, common, overview, activity, backups, restore, clean, docker, files, db, terminal, airouter, settings, docs, server, monitor, notify);
+const EN = Object.assign({}, common, overview, activity, backups, restore, clean, docker, files, db, terminal, airouter, settings, docs, server, monitor, notify, assistant);
 
 const LANGS = ['id', 'en'];
 let lang = 'id';

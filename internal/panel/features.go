@@ -9,7 +9,7 @@ import (
 // (ditulis .env oleh `vpsdash setup`). Menu yang tidak dipilih tidak
 // ditampilkan di sidebar dan endpoint-nya ditolak.
 var optionalFeatures = []string{
-	"notify", "monitor", "docker", "files", "clean", "db",
+	"notify", "assistant", "monitor", "docker", "files", "clean", "db",
 	"backups", "restore", "terminal", "airouter", "activity", "docs",
 }
 
@@ -109,7 +109,7 @@ func (s *Server) actionAllowed(action string) bool {
 	case "clean":
 		return s.feats.has("clean")
 	case "router", "ai":
-		return s.feats.has("airouter") || s.feats.has("terminal")
+		return s.feats.has("airouter") || s.feats.has("terminal") || s.feats.has("assistant")
 	case "backups":
 		return s.feats.has("backups") || s.feats.has("restore")
 	case "audit":
