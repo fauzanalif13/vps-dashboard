@@ -58,6 +58,7 @@ func main() {
 			CookieSecure: os.Getenv("VD_COOKIE_SECURE") == "true",
 			TrustedProxy: os.Getenv("VD_TRUSTED_PROXY"),
 			TermSocket:   env("VD_TERM_SOCKET", "/run/vpsdash-term/term.sock"),
+			Features:     os.Getenv("VD_FEATURES"),
 			Log:          log,
 		})
 	case "term":

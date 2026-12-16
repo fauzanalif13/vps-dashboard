@@ -33,7 +33,7 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u *User) e
 }
 
 func (s *Server) handleState(w http.ResponseWriter, r *http.Request) error {
-	res := map[string]any{"setup": s.store.userCount() == 0}
+	res := map[string]any{"setup": s.store.userCount() == 0, "features": s.feats.list()}
 	if c, _ := r.Cookie(cookieName); c != nil {
 		if _, u := s.store.session(c.Value); u != nil {
 			res["user"] = publicUser(u)

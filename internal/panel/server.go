@@ -40,7 +40,10 @@ type Options struct {
 	TrustedProxy string
 	// TermSocket is the terminal service's socket (see internal/term).
 	TermSocket string
-	Log        *slog.Logger
+	// Features is VD_FEATURES: comma list of dashboard components enabled at
+	// install time. Empty means all enabled (older installs).
+	Features string
+	Log      *slog.Logger
 }
 
 type Server struct {
@@ -52,6 +55,7 @@ type Server struct {
 	tickets *tickets
 	limiter *rateLimiter
 	hosts   map[string]bool
+	feats   featureSet
 	term    http.Handler
 	globs   []string // VD_HOSTS entries with '*', e.g. vpsdash.*.ts.net
 
@@ -85,7 +89,8 @@ func Run(opt Options) error {
 		return err
 	}
 	s := &Server{opt: opt, log: opt.Log, store: st, agent: wire.Client(opt.Socket), lock: newLockout(),
-		tickets: &tickets{m: map[string]ticket{}}, limiter: newRateLimiter(20, 40), hosts: map[string]bool{}}
+		tickets: &tickets{m: map[string]ticket{}}, limiter: newRateLimiter(20, 40), hosts: map[string]bool{},
+		feats: parseFeatures(opt.Features)}
 	for _, h := range strings.Split(opt.ExtraHosts, ",") {
 		if h = strings.TrimSpace(strings.ToLower(h)); h != "" {
 			if strings.Contains(h, "*") {
@@ -113,7 +118,9 @@ func Run(opt Options) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
-	go s.notify.loop(ctx)
+	if s.feats.has("notify") {
+		go s.notify.loop(ctx)
+	}
 	go func() {
 		t := time.NewTicker(time.Minute)
 		defer t.Stop()
@@ -201,33 +208,35 @@ func (s *Server) routes() http.Handler {
 	mux.Handle("GET /api/panel-settings", s.admin(s.handlePanelSettings))
 	mux.Handle("POST /api/panel-settings", s.admin(s.handlePanelSettingsSave))
 	mux.Handle("/api/a/{action}", s.api(s.handleAgent, true))
-	mux.Handle("GET /api/router/models", s.admin(s.handleRouterModels))
-	mux.Handle("/api/term/", s.admin(s.handleTerm))
+	// Halaman AI Router dan Terminal sama-sama memakai katalog model router.
+	mux.Handle("GET /api/router/models", s.feature([]string{"airouter", "terminal"}, s.admin(s.handleRouterModels)))
+	mux.Handle("/api/term/", s.feature([]string{"terminal"}, s.admin(s.handleTerm)))
 
-	// Notifikasi & bot WhatsApp.
-	mux.HandleFunc("POST /api/wa/inbound", s.handleWAInbound)
-	mux.Handle("GET /api/notify/status", s.api(s.handleNotifyStatus, true))
-	mux.Handle("GET /api/notify/log", s.api(s.handleNotifyLog, true))
-	mux.Handle("GET /api/notify/config", s.admin(s.handleNotifyConfig))
-	mux.Handle("POST /api/notify/settings", s.admin(s.handleNotifySettings))
-	mux.Handle("POST /api/notify/category", s.admin(s.handleNotifyCategoryUpsert))
-	mux.Handle("POST /api/notify/category/delete", s.admin(s.handleNotifyCategoryDelete))
-	mux.Handle("POST /api/notify/category/reset", s.admin(s.handleNotifyCategoryReset))
-	mux.Handle("POST /api/notify/recipient", s.admin(s.handleNotifyRecipientUpsert))
-	mux.Handle("POST /api/notify/recipient/delete", s.admin(s.handleNotifyRecipientDelete))
-	mux.Handle("POST /api/notify/test", s.admin(s.handleNotifyTest))
-	mux.Handle("POST /api/notify/preview", s.admin(s.handleNotifyPreview))
-	mux.Handle("POST /api/notify/bot", s.admin(s.handleNotifyBotSave))
-	mux.Handle("POST /api/notify/bot/chat", s.admin(s.handleNotifyBotChat))
-	mux.Handle("POST /api/notify/bot/chat/clear", s.admin(s.handleNotifyBotChatClear))
-	mux.Handle("GET /api/notify/bot/chats", s.admin(s.handleNotifyBotChats))
-	mux.Handle("POST /api/notify/refresh", s.admin(s.handleNotifyRefresh))
-	mux.Handle("GET /api/notify/wa/status", s.admin(s.handleNotifyWAStatus))
-	mux.Handle("POST /api/notify/wa/connect", s.admin(s.handleNotifyWAConnect))
-	mux.Handle("POST /api/notify/wa/pair", s.admin(s.handleNotifyWAPair))
-	mux.Handle("POST /api/notify/wa/logout", s.admin(s.handleNotifyWALogout))
-	mux.Handle("POST /api/notify/wa/restart", s.admin(s.handleNotifyWARestart))
-	mux.Handle("GET /api/notify/wa/groups", s.admin(s.handleNotifyWAGroups))
+	// Notifikasi & bot WhatsApp (hanya bila komponen Notifikasi dipilih).
+	notify := func(pattern string, h http.Handler) { mux.Handle(pattern, s.feature([]string{"notify"}, h)) }
+	notify("POST /api/wa/inbound", http.HandlerFunc(s.handleWAInbound))
+	notify("GET /api/notify/status", s.api(s.handleNotifyStatus, true))
+	notify("GET /api/notify/log", s.api(s.handleNotifyLog, true))
+	notify("GET /api/notify/config", s.admin(s.handleNotifyConfig))
+	notify("POST /api/notify/settings", s.admin(s.handleNotifySettings))
+	notify("POST /api/notify/category", s.admin(s.handleNotifyCategoryUpsert))
+	notify("POST /api/notify/category/delete", s.admin(s.handleNotifyCategoryDelete))
+	notify("POST /api/notify/category/reset", s.admin(s.handleNotifyCategoryReset))
+	notify("POST /api/notify/recipient", s.admin(s.handleNotifyRecipientUpsert))
+	notify("POST /api/notify/recipient/delete", s.admin(s.handleNotifyRecipientDelete))
+	notify("POST /api/notify/test", s.admin(s.handleNotifyTest))
+	notify("POST /api/notify/preview", s.admin(s.handleNotifyPreview))
+	notify("POST /api/notify/bot", s.admin(s.handleNotifyBotSave))
+	notify("POST /api/notify/bot/chat", s.admin(s.handleNotifyBotChat))
+	notify("POST /api/notify/bot/chat/clear", s.admin(s.handleNotifyBotChatClear))
+	notify("GET /api/notify/bot/chats", s.admin(s.handleNotifyBotChats))
+	notify("POST /api/notify/refresh", s.admin(s.handleNotifyRefresh))
+	notify("GET /api/notify/wa/status", s.admin(s.handleNotifyWAStatus))
+	notify("POST /api/notify/wa/connect", s.admin(s.handleNotifyWAConnect))
+	notify("POST /api/notify/wa/pair", s.admin(s.handleNotifyWAPair))
+	notify("POST /api/notify/wa/logout", s.admin(s.handleNotifyWALogout))
+	notify("POST /api/notify/wa/restart", s.admin(s.handleNotifyWARestart))
+	notify("GET /api/notify/wa/groups", s.admin(s.handleNotifyWAGroups))
 
 	return s.recoverer(s.headers(s.hostCheck(mux)))
 }
@@ -515,6 +524,9 @@ func (s *Server) handleAgent(w http.ResponseWriter, r *http.Request) error {
 		if !(ch >= 'a' && ch <= 'z' || ch == '.' || ch == '_') {
 			return errf(404, "aksi tidak dikenal")
 		}
+	}
+	if !s.actionAllowed(action) {
+		return errf(404, "fitur ini tidak diaktifkan saat pemasangan")
 	}
 	var body io.Reader = http.NoBody
 	if r.Method != http.MethodGet {

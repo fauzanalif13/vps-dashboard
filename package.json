@@ -26,7 +26,8 @@
     "node": ">=18"
   },
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "postinstall": "node lib/postinstall.js"
   },
   "repository": {
     "type": "git",

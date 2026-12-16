@@ -84,6 +84,9 @@ services:
       VD_HOSTS: ${VD_HOSTS:-vpsdash,vpsdash.*.ts.net}
       # Believe X-Forwarded-For/-Proto only from the tailscale container.
       VD_TRUSTED_PROXY: tailscale
+      # Komponen/menu yang dipilih saat pemasangan (pisahkan koma).
+      # Kosong = semua aktif (instalasi lama); "core" = hanya Ringkasan & Pengaturan.
+      VD_FEATURES: ${VD_FEATURES:-}
     ports:
       - "127.0.0.1:${VD_PORT:-24817}:8080"
     volumes:
