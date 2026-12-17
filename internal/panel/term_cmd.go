@@ -128,6 +128,14 @@ func parseTerminalCommand(raw string) (termCommand, error) {
 		}
 		return cmd, nil
 	}
+	// Kompatibilitas sintaks lama: !c -2 / !b -3.
+	if m := reTermCmdSelect.FindStringSubmatch(rest); m != nil {
+		idx, err := parseSmallInt(m[2])
+		if err != nil || idx < 1 {
+			return termCommand{}, fmt.Errorf("Nomor terminal tidak valid. Contoh: *!s 2* untuk memilih sesi nomor 2.")
+		}
+		return termCommand{Action: "select", Index: idx}, nil
+	}
 	// Sesi baru + langsung kirim pesan: !c "pesan" atau !b "perintah".
 	if m := reTermCmdNewMsg.FindStringSubmatch(rest); m != nil {
 		kind := "claude"
@@ -150,14 +158,7 @@ func parseTerminalCommand(raw string) (termCommand, error) {
 		}
 		return termCommand{Action: "send", Message: msg}, nil
 	}
-	// Kompatibilitas sintaks lama: !c -2 / !b -3, !baru claude|shell, !#2 teks.
-	if m := reTermCmdSelect.FindStringSubmatch(rest); m != nil {
-		idx, err := parseSmallInt(m[2])
-		if err != nil || idx < 1 {
-			return termCommand{}, fmt.Errorf("Nomor terminal tidak valid. Contoh: *!s 2* untuk memilih sesi nomor 2.")
-		}
-		return termCommand{Action: "select", Index: idx}, nil
-	}
+	// Kompatibilitas sintaks lama: !baru claude|shell, !#2 teks.
 	if m := reTermCmdLegacyNw.FindStringSubmatch(rest); m != nil {
 		kind := strings.ToLower(m[1])
 		if kind == "bash" {

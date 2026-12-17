@@ -3,3 +3,4 @@
 /.vpsdash-release.json
 /.npmrc
 *.tmp
+__pycache__/

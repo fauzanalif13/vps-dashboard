@@ -86,7 +86,7 @@ func (n *notifyService) createTermSession(ctx context.Context, kind, title strin
 	// tidak berhenti di pertanyaan "Trust this folder".
 	if kind == "claude" {
 		tctx, tcancel := context.WithTimeout(ctx, 5*time.Second)
-		if terr := n.s.agentCall(tctx, "claude.trust", map[string]any{}, nil); terr != nil {
+		if terr := n.s.agentCall(tctx, "claude.trust", map[string]any{}, nil); terr != nil && n.s.log != nil {
 			n.s.log.Warn("claude trust", "err", terr)
 		}
 		tcancel()

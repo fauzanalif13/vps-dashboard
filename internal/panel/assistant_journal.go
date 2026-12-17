@@ -243,7 +243,7 @@ func (a *assistantService) journalAssistantTurn(source, actor, userText string, 
 		Time: time.Now(), Kind: kind, Actor: actor, User: userText,
 		Reply: msg.Text, Tools: msg.Tools, Model: msg.Model, Err: msg.Error,
 	}
-	if err := a.s.assistantJournalAppend(ctx, e); err != nil {
+	if err := a.s.assistantJournalAppend(ctx, e); err != nil && a.s.log != nil {
 		a.s.log.Warn("assistant journal", "err", err)
 	}
 }
@@ -264,7 +264,7 @@ func (n *notifyService) journalBotMessage(phone, intent, model, userText, reply,
 		Time: time.Now(), Kind: kind, Actor: "whatsapp:" + phone,
 		User: userText, Reply: reply, Model: model, Err: aiErr,
 	}
-	if err := n.s.assistantJournalAppend(ctx, e); err != nil {
+	if err := n.s.assistantJournalAppend(ctx, e); err != nil && n.s.log != nil {
 		n.s.log.Warn("assistant journal", "err", err)
 	}
 }
