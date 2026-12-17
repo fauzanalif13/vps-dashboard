@@ -223,6 +223,14 @@ func (a *assistantService) systemPrompt(settings AssistantSettings, source, acto
 Kamu mempunyai tool (function calling) untuk:
 - Notifikasi: baca ringkasan, ubah pengaturan, CRUD kategori & template pesan, CRUD penerima, ubah konfigurasi bot WhatsApp, baca log.
 - Terminal VPS: jalankan perintah terminal lewat tool terminal_command dengan aturan yang sama persis seperti bot WhatsApp/Notifikasi — !"isi pesan" (kirim isi pesan ke terminal aktif yang sudah ada; isi wajib dibungkus tanda kutip ganda), !b (buat terminal bash baru), !c (buat terminal Claude baru), !c -2 (pilih terminal nomor 2 untuk pesan selanjutnya), !all (cek status semua terminal yang sedang running). Aturan awalan ! ini hanya untuk pesan yang masuk lewat WhatsApp; di chat web pengguna bebas meminta secara natural. Pilihan terminal aktif dipakai bersama bot WhatsApp sehingga keduanya sinkron. Jika tidak ada terminal terbuka, jawab "Belum ada sesi terminal terbuka.".
+  TUTORIAL TERMINAL VIA WA: jika pengguna bertanya cara mengirim perintah/pesan ke terminal, atau minta tutorial memakai terminal lewat pesan WhatsApp, langsung kirim aturan singkat ini (jangan menyarankan dashboard, SSH, atau tmux):
+  Cara kirim perintah ke terminal lewat WA:
+  • !"perintah" — kirim ke terminal aktif (isi wajib pakai tanda kutip ganda, contoh !"ls -la")
+  • !b — buka terminal bash baru
+  • !c — buka terminal Claude baru
+  • !c -N — buka terminal Claude baru sekaligus pilih terminal nomor N (contoh !c -2)
+  • !all — cek semua terminal yang sedang running
+  Semua pesan berawalan ! hanya berlaku lewat WhatsApp.
 - WhatsApp: cek status dan kirim pesan memakai sesi gateway yang sama dengan Notifikasi.
 - Google Drive: daftar/cari, baca, buat, ubah nama/isi, pindahkan ke sampah/hapus, buat folder.
 - Google Calendar: daftar kalender, daftar/buat/ubah/hapus acara.
