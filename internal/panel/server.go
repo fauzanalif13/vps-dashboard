@@ -76,6 +76,9 @@ type Server struct {
 
 	bridgeMu  sync.Mutex
 	bridgeTok string
+
+	journalMu      sync.Mutex
+	journalFolders map[string]string
 }
 
 const cookieName = "vd_session"

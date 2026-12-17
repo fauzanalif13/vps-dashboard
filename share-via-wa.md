@@ -13,11 +13,14 @@ VPS Dashboard adalah panel mandiri untuk mengelola VPS pribadi: **file, Docker, 
 Bot asisten WA jadi remote control VPS Anda:
 - **Notifikasi otomatis** ke WA: container mati/berhenti, backup selesai, progres backup, alert disk/memori penuh, sesi terminal, dan **ringkasan jawaban Claude Code** setelah selesai bekerja (hook Stop/Notification).
 - **Perintah bot**: `status`, `monitoring`, `docker [nama]`, `backup`, `terminal`, `claude`, `notifikasi`, `menu`.
-- **Forward pesan ke terminal / Claude Code** langsung dari chat (sinkron dengan AI Assistant):
-  - `!"isi pesan"` → kirim isi pesan + Enter ke terminal aktif yang sudah ada (isi wajib dalam tanda kutip ganda). Jika belum ada terminal terbuka, bot membalas *Belum ada sesi terminal terbuka.*
-  - `!b` → buat terminal bash baru; `!c` → buat terminal Claude baru
-  - `!c -2` → pilih terminal nomor 2 untuk pesan selanjutnya
-  - `!all` → cek status semua terminal yang sedang running
+- **Forward pesan ke terminal / Claude Code** langsung dari chat (sinkron dengan AI Assistant; isi pesan selalu dalam tanda kutip ganda):
+  - `!all` → lihat semua sesi terminal beserta nomornya
+  - `!s 2` → pilih sesi nomor 2 sebagai terminal aktif (melanjutkan sesi lama)
+  - `!s 2 "pesan"` → pilih sesi nomor 2 lalu langsung kirim pesan
+  - `!"pesan"` → kirim pesan + Enter ke terminal aktif. Jika belum ada terminal terbuka, bot membalas *Belum ada sesi terminal terbuka.*
+  - `!c "pesan"` → buat sesi Claude Code baru, pilih, lalu langsung jalankan pesan
+  - `!b "perintah"` → buat sesi bash baru, pilih, lalu langsung jalankan perintah
+  - `!c` / `!b` → buat sesi Claude/bash baru tanpa pesan
 - Kategori & template pesan bisa diubah, penerima nomor/grup, jam tenang, dan daftar nomor yang diizinkan memakai bot.
 
 ### 🖥️ Terminal web + Claude Code

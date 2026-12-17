@@ -16,13 +16,19 @@ func TestParseTerminalCommand(t *testing.T) {
 	}{
 		{raw: `!"ls -la"`, action: "send", msg: "ls -la"},
 		{raw: `! "echo halo"`, action: "send", msg: "echo halo"},
+		{raw: `!"grep "foo" file"`, action: "send", msg: `grep "foo" file`},
 		{raw: `!b`, action: "new", kind: "shell"},
 		{raw: `!c`, action: "new", kind: "claude"},
-		{raw: `!c -2`, action: "select", index: 2},
-		{raw: `!b-3`, action: "select", index: 3},
+		{raw: `!b "ls -la"`, action: "new", kind: "shell", msg: "ls -la"},
+		{raw: `!c "kerjakan proyek ini"`, action: "new", kind: "claude", msg: "kerjakan proyek ini"},
+		{raw: `!s 2`, action: "select", index: 2},
+		{raw: `!s 2 "lanjutkan sesi"`, action: "select", index: 2, msg: "lanjutkan sesi"},
+		{raw: `!S 3`, action: "select", index: 3},
 		{raw: `!all`, action: "status"},
 		{raw: `!ALL`, action: "status"},
 		// Kompatibilitas sintaks lama.
+		{raw: `!c -2`, action: "select", index: 2},
+		{raw: `!b-3`, action: "select", index: 3},
 		{raw: `!baru claude proyek`, action: "new", kind: "claude"},
 		{raw: `!#2 lanjutkan`, action: "send", msg: "lanjutkan", index: 2},
 		// Pertanyaan/format salah.
@@ -33,6 +39,11 @@ func TestParseTerminalCommand(t *testing.T) {
 		{raw: `!""`, wantErr: true},
 		{raw: `!"a" b`, wantErr: true},
 		{raw: `!c -0`, wantErr: true},
+		{raw: `!s`, wantErr: true},
+		{raw: `!s 0`, wantErr: true},
+		{raw: `!s 2 tanpa kutip`, wantErr: true},
+		{raw: `!c tanpa kutip`, wantErr: true},
+		{raw: `!b ""`, wantErr: true},
 	}
 	for _, tc := range cases {
 		cmd, err := parseTerminalCommand(tc.raw)

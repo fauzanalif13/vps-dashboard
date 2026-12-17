@@ -82,6 +82,15 @@ func (n *notifyService) createTermSession(ctx context.Context, kind, title strin
 	if n.s.opt.TermSocket == "" {
 		return out, errors.New("layanan terminal tidak tersedia")
 	}
+	// Sesi Claude Code dari WhatsApp langsung auto-trust folder home agar
+	// tidak berhenti di pertanyaan "Trust this folder".
+	if kind == "claude" {
+		tctx, tcancel := context.WithTimeout(ctx, 5*time.Second)
+		if terr := n.s.agentCall(tctx, "claude.trust", map[string]any{}, nil); terr != nil {
+			n.s.log.Warn("claude trust", "err", terr)
+		}
+		tcancel()
+	}
 	body, _ := json.Marshal(map[string]any{"kind": kind, "title": title, "cols": 120, "rows": 32})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://term/sessions", bytes.NewReader(body))
 	if err != nil {
@@ -118,7 +127,7 @@ func (n *notifyService) createTermSession(ctx context.Context, kind, title strin
 // same frame gets swallowed as part of the paste and the prompt just sits in
 // the input box without ever being submitted. Sending Enter as its own frame
 // afterwards submits it reliably (works for both bash and Claude Code).
-func (n *notifyService) sendTermInput(ctx context.Context, sessionID, text, kind string) error {
+func (n *notifyService) sendTermInput(ctx context.Context, sessionID, text, kind string, waitReady bool) error {
 	sock := n.s.opt.TermSocket
 	if sock == "" {
 		return errors.New("layanan terminal tidak tersedia")
@@ -150,15 +159,44 @@ func (n *notifyService) sendTermInput(ctx context.Context, sessionID, text, kind
 	// Drain the replay frame (the service sends the screen buffer first), so
 	// our input is not stuck behind it in the server's write queue.
 	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
-	for i := 0; i < 8; i++ {
-		op, _, err := readWSFrame(br)
-		if err != nil || op == 0x1 || op == 0x8 {
-			break
+	if waitReady {
+		// Sesi Claude Code yang baru dibuat butuh waktu untuk memulai dan
+		// memasang mode input mentah. Tunggu sampai output awalnya selesai
+		// (tidak ada frame baru selama jeda singkat) supaya pesan pertama
+		// tidak hilang/terbuang saat startup, dengan batas waktu total.
+		deadline := time.Now().Add(7 * time.Second)
+		gotOutput := false
+		for time.Now().Before(deadline) {
+			_ = conn.SetReadDeadline(time.Now().Add(600 * time.Millisecond))
+			op, payload, rerr := readWSFrame(br)
+			if rerr != nil {
+				if ne, ok := rerr.(net.Error); ok && ne.Timeout() {
+					if gotOutput {
+						break
+					}
+					continue
+				}
+				break
+			}
+			if op == 0x8 || op == 0x1 {
+				break
+			}
+			if op == 0x2 && len(payload) > 0 {
+				gotOutput = true
+			}
 		}
-		if op == 0x2 {
-			break
+	} else {
+		for i := 0; i < 8; i++ {
+			op, _, err := readWSFrame(br)
+			if err != nil || op == 0x1 || op == 0x8 {
+				break
+			}
+			if op == 0x2 {
+				break
+			}
 		}
 	}
+	_ = conn.SetDeadline(time.Now().Add(6 * time.Second))
 	// Type the text first, let the terminal/Claude Code finish ingesting it,
 	// then press Enter as a separate frame so it is not folded into a paste.
 	if err := writeWSFrame(conn, 0x2, []byte(text)); err != nil {

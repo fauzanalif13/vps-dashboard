@@ -427,6 +427,11 @@ func (n *notifyService) botReply(ctx context.Context, chatID, phone, pushName, b
 		entry.Error = clipRunes(res.AIErr, 200)
 	}
 	n.store.appendBotLog(entry)
+	// Jalur AI Assistant sudah dicatat di runTurn; jalur bot biasa (perintah
+	// !, template, bot AI) dicatat di sini agar semua pesan WA masuk log Drive.
+	if res.Intent != "assistant" || !n.assistantAvailable() {
+		n.journalBotMessage(phone, res.Intent, res.Model, text, res.Reply, res.AIErr)
+	}
 }
 
 // sendBotAnswer shows a typing indicator, waits briefly so the pace feels
@@ -503,7 +508,7 @@ func (n *notifyService) renderBotTemplate(bot BotConfig, server, tpl string) str
 		"6. Notifikasi & WhatsApp — status gateway dan pengiriman",
 		"7. Ringkasan Claude — ringkasan terakhir dari Claude Code",
 	}
-	daftar := strings.Join(menuLines, "\n") + "\n\n*Perintah terminal:* !\"isi pesan\" kirim ke terminal aktif, !b terminal bash baru, !c terminal Claude baru, !c -2 pilih terminal nomor 2, !all status semua terminal."
+	daftar := strings.Join(menuLines, "\n") + "\n\n*Perintah terminal:* !all daftar sesi, !s 2 pilih sesi nomor 2, !\"pesan\" kirim ke sesi aktif, !c \"pesan\" / !b \"perintah\" sesi baru + langsung jalan."
 	r := strings.ReplaceAll(tpl, "{server}", server)
 	r = strings.ReplaceAll(r, "{daftar}", daftar)
 	loc, _ := time.LoadLocation(n.store.settings().Timezone)
@@ -811,13 +816,7 @@ func (n *notifyService) buildBotSystemPrompt(ctx context.Context, bot BotConfig,
 		"7. Jangan membuka dengan \"Sebagai AI\" atau menyebut dirimu model bahasa.\n"+
 		"8. Jangan menyebut nama server/VPS (mis. \"VPS Tamalanrea\") kecuali pengguna bertanya langsung.\n"+
 		"9. Jika pengguna bertanya cara mengirim perintah/pesan ke terminal atau minta tutorial memakai terminal lewat WhatsApp, jangan sarankan dashboard, SSH, atau tmux. Langsung kirim aturan singkat ini:\n"+
-		"Cara kirim perintah ke terminal lewat WA:\n"+
-		"• !\"perintah\" — kirim ke terminal aktif (isi wajib pakai tanda kutip ganda, contoh !\"ls -la\")\n"+
-		"• !b — buka terminal bash baru\n"+
-		"• !c — buka terminal Claude baru\n"+
-		"• !c -N — buka terminal Claude baru sekaligus pilih terminal nomor N (contoh !c -2)\n"+
-		"• !all — cek semua terminal yang sedang running\n"+
-		"Semua pesan berawalan ! hanya berlaku lewat WhatsApp.\n\n", maxWords)
+		termTutorialText+"\n\n", maxWords)
 	b.WriteString(asistenPersonaPrompt)
 	b.WriteString("\n\nDATA VPS SAAT INI:\n")
 	b.WriteString(n.vpsSnapshot(ctx, server))
@@ -1347,7 +1346,7 @@ func (n *notifyService) answerTerminal(ctx context.Context, server string) strin
 				}
 			}
 		}
-		b.WriteString("\nKirim pesan: *!\"isi pesan\"* ke terminal aktif. Pilih terminal: *!c -2*. Sesi baru: *!b* (bash) / *!c* (Claude). Status semua: *!all*.")
+		b.WriteString("\nPilih sesi: *!s 2* lalu *!\"pesan\"*. Sesi baru + langsung jalan: *!c \"pesan\"* (Claude) / *!b \"perintah\"* (bash). Semua sesi: *!all*.")
 		return b.String()
 	}
 	if err == nil {

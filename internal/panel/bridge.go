@@ -27,6 +27,7 @@ import (
 //   POST /api/bridge/chat    -> tambah pesan (opsional kirim ke WA)
 //   GET  /api/bridge/tools   -> daftar tool yang sama dengan AI Assistant
 //   POST /api/bridge/tool    -> jalankan satu tool
+//   POST /api/bridge/journal -> tambah satu entri ke log harian Drive "8. LOGS"
 //   POST /api/bridge/mcp     -> server MCP Streamable HTTP (JSON-RPC 2.0)
 //
 // Dengan begitu Claude Code di terminal bisa membaca percakapan WhatsApp milik
@@ -102,6 +103,8 @@ func (s *Server) handleBridge(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"tools": s.bridgeMCPTools()})
 	case path == "/tool" && r.Method == http.MethodPost:
 		s.bridgeToolCallHTTP(w, r)
+	case path == "/journal" && r.Method == http.MethodPost:
+		s.bridgeJournalHTTP(w, r)
 	case path == "/mcp":
 		s.bridgeMCP(w, r)
 	default:
@@ -469,6 +472,60 @@ func (s *Server) bridgeToolCallHTTP(w http.ResponseWriter, r *http.Request) {
 		resp["error"] = err.Error()
 	}
 	writeJSON(w, 200, resp)
+}
+
+// bridgeJournalHTTP menambahkan catatan dari terminal (mis. hook Claude Code)
+// ke berkas log harian di folder Drive "0. AI ASSISTANT/8. LOGS".
+func (s *Server) bridgeJournalHTTP(w http.ResponseWriter, r *http.Request) {
+	var q struct {
+		Source  string `json:"source"`
+		Actor   string `json:"actor"`
+		Session string `json:"session"`
+		CWD     string `json:"cwd"`
+		Text    string `json:"text"`
+		Time    int64  `json:"time"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, bridgeMaxBody)).Decode(&q); err != nil {
+		writeErr(w, 400, "data tidak valid")
+		return
+	}
+	text := strings.TrimSpace(q.Text)
+	if text == "" {
+		writeErr(w, 400, "text wajib diisi")
+		return
+	}
+	text = clipRunes(text, 30000)
+	actor := strings.TrimSpace(q.Actor)
+	if actor == "" {
+		actor = "Claude Code"
+	}
+	if cwd := strings.TrimSpace(q.CWD); cwd != "" {
+		actor += " · " + cwd
+	}
+	if sid := strings.TrimSpace(q.Session); sid != "" {
+		if len(sid) > 8 {
+			sid = sid[:8]
+		}
+		actor += " · sesi " + sid
+	}
+	source := strings.TrimSpace(q.Source)
+	if source == "" {
+		source = "terminal"
+	}
+	t := time.Now()
+	if q.Time > 0 {
+		t = time.Unix(q.Time, 0)
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	defer cancel()
+	err := s.assistantJournalAppend(ctx, assistantJournalEntry{
+		Time: t, Kind: source, Actor: actor, Body: text,
+	})
+	if err != nil {
+		writeErr(w, 502, "gagal menulis log Drive: "+err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true})
 }
 
 // ---------- MCP (Streamable HTTP, JSON-RPC 2.0) ----------

@@ -160,6 +160,7 @@ func Run(opt Options) error {
 	a.registerSettings()
 	a.registerClean()
 	a.registerRouter()
+	a.registerClaudeTrust()
 	a.registerProviders()
 	a.registerNotify()
 

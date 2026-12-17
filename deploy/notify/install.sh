@@ -26,12 +26,13 @@ fi
 
 cp deploy/notify/vpsdash-hostwatch.service "$UNIT/vpsdash-hostwatch.service"
 cp deploy/notify/claude-hook.sh "$BIN/claude-hook.sh"
-chmod 755 "$BIN/claude-hook.sh"
+cp deploy/notify/claude-journal.py "$BIN/claude-journal.py"
+chmod 755 "$BIN/claude-hook.sh" "$BIN/claude-journal.py"
 
 # Add Stop and Notification hooks to ~/.claude/settings.json once.
-python3 - "$HOME/.claude/settings.json" "$BIN/claude-hook.sh" <<'PY'
+python3 - "$HOME/.claude/settings.json" "$BIN/claude-hook.sh" "$BIN/claude-journal.py" <<'PY'
 import json, os, shutil, sys
-path, hook = sys.argv[1], sys.argv[2]
+path, hook, journal = sys.argv[1], sys.argv[2], sys.argv[3]
 os.makedirs(os.path.dirname(path), exist_ok=True)
 data = {}
 if os.path.exists(path):
@@ -47,6 +48,13 @@ for event in ('Stop', 'Notification'):
     if not exists:
         arr.append({'hooks': [{'type': 'command', 'command': hook}]})
         changed = True
+# Stop hook kedua: catat pesan/perintah/keputusan ke Drive 0. AI ASSISTANT/8. LOGS.
+arr = hooks.setdefault('Stop', [])
+if not isinstance(arr, list):
+    arr = hooks['Stop'] = []
+if not any('claude-journal.py' in json.dumps(item) for item in arr):
+    arr.append({'hooks': [{'type': 'command', 'command': 'python3 ' + journal}]})
+    changed = True
 if changed:
     tmp = path + '.tmp'
     with open(tmp, 'w') as f:

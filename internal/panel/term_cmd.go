@@ -13,26 +13,46 @@ import (
 // Assistant (halaman web maupun WA). Semua pesan berawalan "!" diparse di
 // sini sehingga aturan dan pilihan terminal aktif selalu sinkron:
 //
-//   !"isi pesan"  -> kirim isi pesan ke terminal aktif yang sudah ada
-//   !b            -> buat terminal bash baru (langsung dipilih)
+//   !all          -> lihat semua sesi & nomornya
+//   !s 2          -> pilih sesi nomor 2 sebagai terminal aktif
+//   !s 2 "pesan"  -> pilih sesi nomor 2 lalu langsung kirim pesan
+//   !"pesan"      -> kirim pesan ke terminal aktif
 //   !c            -> buat terminal Claude baru (langsung dipilih)
-//   !c -2         -> pilih terminal nomor 2 untuk pesan selanjutnya
-//   !all          -> cek status semua terminal yang sedang running
+//   !c "pesan"    -> buat terminal Claude baru lalu langsung jalankan pesan
+//   !b            -> buat terminal bash baru (langsung dipilih)
+//   !b "perintah" -> buat terminal bash baru lalu langsung jalankan perintah
 //
 // Isi pesan wajib dibungkus tanda kutip ganda agar bisa dibedakan dari token
-// perintah. Jika tidak ada sesi terminal terbuka, balasannya:
+// perintah. Sintaks lama (!c -2, !#2 teks, !baru claude|shell) tetap diterima
+// demi kompatibilitas. Jika tidak ada sesi terminal terbuka, balasannya:
 // "Belum ada sesi terminal terbuka."
 // ============================================================================
 
 const (
-	termNoSessionMsg = "Belum ada sesi terminal terbuka. Buat sesi baru dengan *!b* (bash) atau *!c* (Claude Code), lalu cek dengan *!all*."
-	termCmdHelpMsg   = "Format perintah terminal:\n" +
-		"• *!\"isi pesan\"* — kirim isi pesan ke terminal aktif\n" +
-		"• *!b* — buat terminal bash baru\n" +
-		"• *!c* — buat terminal Claude baru\n" +
-		"• *!c -2* — pilih terminal nomor 2 untuk pesan selanjutnya\n" +
-		"• *!all* — status semua terminal yang sedang running"
+	termNoSessionMsg = "Belum ada sesi terminal terbuka. Buat sesi baru dengan *!c \"pesan\"* (Claude Code) atau *!b \"perintah\"* (bash), lalu cek dengan *!all*."
+	termCmdHelpMsg   = "Format perintah terminal (khusus WhatsApp):\n" +
+		"• *!all* — lihat semua sesi & nomornya\n" +
+		"• *!s 2* — pilih sesi nomor 2 sebagai terminal aktif (lanjutkan sesi lama)\n" +
+		"• *!s 2 \"pesan\"* — pilih sesi nomor 2 lalu langsung kirim pesan\n" +
+		"• *!\"pesan\"* — kirim pesan ke terminal aktif\n" +
+		"• *!c \"pesan\"* — buat sesi Claude baru lalu langsung jalankan pesan\n" +
+		"• *!b \"perintah\"* — buat sesi bash baru lalu langsung jalankan perintah\n" +
+		"• *!c* / *!b* — buat sesi baru tanpa pesan\n" +
+		"Isi pesan wajib dibungkus tanda kutip ganda."
 )
+
+// termTutorialText adalah tutorial ringkas yang dikirim asisten saat pengguna
+// bertanya cara mengirim perintah ke terminal lewat WhatsApp. Dipakai oleh
+// prompt AI Assistant dan bot WA agar isinya selalu sama.
+const termTutorialText = "Cara kirim perintah ke terminal lewat WA (awalan ! hanya berlaku di WhatsApp):\n" +
+	"• !all — lihat semua sesi & nomornya\n" +
+	"• !s 2 — pilih sesi nomor 2 (lanjutkan sesi lama)\n" +
+	"• !s 2 \"pesan\" — pilih sesi 2 lalu langsung kirim pesan\n" +
+	"• !\"pesan\" — kirim pesan ke sesi aktif\n" +
+	"• !c \"pesan\" — buat sesi Claude baru lalu langsung jalankan pesan\n" +
+	"• !b \"perintah\" — buat sesi bash baru lalu langsung jalankan perintah\n" +
+	"• !c / !b — buat sesi baru tanpa pesan\n" +
+	"Isi pesan wajib dibungkus tanda kutip ganda."
 
 type termCommand struct {
 	Action string // status | new | select | send
@@ -45,10 +65,34 @@ type termCommand struct {
 }
 
 var (
+	reTermCmdSelectNew = regexp.MustCompile(`(?i)^(?:s|sesi|pilih|select)\s+(\d+)(?:\s+(.*))?$`)
+	reTermCmdNewMsg    = regexp.MustCompile(`(?i)^([bc])\s+(.+)$`)
+	// Kompatibilitas sintaks lama.
 	reTermCmdSelect   = regexp.MustCompile(`(?i)^([bc])\s*-\s*(\d+)$`)
 	reTermCmdLegacyN  = regexp.MustCompile(`^#(\d+)(?:\s+(.*))?$`)
 	reTermCmdLegacyNw = regexp.MustCompile(`(?is)^(?:baru|new)\s+(claude|shell|bash)(?:\s+(.*))?$`)
 )
+
+// parseQuotedMessage membaca isi pesan yang wajib dibungkus tanda kutip ganda.
+func parseQuotedMessage(s string, example string) (string, error) {
+	s = strings.TrimSpace(s)
+	if !strings.HasPrefix(s, `"`) {
+		return "", fmt.Errorf("Isi pesan harus dibungkus tanda kutip ganda, contoh: *%s*.", example)
+	}
+	body := s[1:]
+	end := strings.LastIndexByte(body, '"')
+	if end < 0 {
+		return "", fmt.Errorf("Isi pesan harus dibungkus tanda kutip ganda, contoh: *%s*.", example)
+	}
+	if trailing := strings.TrimSpace(body[end+1:]); trailing != "" {
+		return "", fmt.Errorf("Tulis satu pesan dalam tanda kutip ganda, contoh: *%s*.", example)
+	}
+	msg := strings.TrimSpace(body[:end])
+	if msg == "" {
+		return "", fmt.Errorf("Isi pesan kosong. Contoh: *%s*.", example)
+	}
+	return msg, nil
+}
 
 // parseTerminalCommand membaca pesan berawalan "!" menjadi perintah terminal.
 func parseTerminalCommand(raw string) (termCommand, error) {
@@ -68,30 +112,52 @@ func parseTerminalCommand(raw string) (termCommand, error) {
 	case "c":
 		return termCommand{Action: "new", Kind: "claude"}, nil
 	}
-	if m := reTermCmdSelect.FindStringSubmatch(rest); m != nil {
-		idx, err := parseSmallInt(m[2])
+	// Pilih sesi lama: !s 2, atau sekalian kirim pesan: !s 2 "pesan".
+	if m := reTermCmdSelectNew.FindStringSubmatch(rest); m != nil {
+		idx, err := parseSmallInt(m[1])
 		if err != nil || idx < 1 {
-			return termCommand{}, fmt.Errorf("Nomor terminal tidak valid. Contoh: *!c -2* untuk memilih terminal nomor 2.")
+			return termCommand{}, fmt.Errorf("Nomor terminal tidak valid. Contoh: *!s 2* untuk memilih sesi nomor 2.")
 		}
-		return termCommand{Action: "select", Index: idx}, nil
+		cmd := termCommand{Action: "select", Index: idx}
+		if strings.TrimSpace(m[2]) != "" {
+			msg, merr := parseQuotedMessage(m[2], `!s 2 "lanjutkan"`)
+			if merr != nil {
+				return termCommand{}, merr
+			}
+			cmd.Message = msg
+		}
+		return cmd, nil
 	}
-	// Isi pesan wajib dibungkus tanda kutip ganda.
-	if strings.HasPrefix(rest, "\"") {
-		body := rest[1:]
-		end := strings.IndexByte(body, '"')
-		if end < 0 {
-			return termCommand{}, fmt.Errorf("Isi pesan harus dibungkus tanda kutip ganda, contoh: *!\"ls -la\"*.")
+	// Sesi baru + langsung kirim pesan: !c "pesan" atau !b "perintah".
+	if m := reTermCmdNewMsg.FindStringSubmatch(rest); m != nil {
+		kind := "claude"
+		example := `!c "kerjakan proyek ini"`
+		if strings.EqualFold(m[1], "b") {
+			kind = "shell"
+			example = `!b "ls -la"`
 		}
-		msg := strings.TrimSpace(body[:end])
-		if trailing := strings.TrimSpace(body[end+1:]); trailing != "" {
-			return termCommand{}, fmt.Errorf("Tulis satu pesan dalam tanda kutip ganda, contoh: *!\"ls -la\"*.")
+		msg, merr := parseQuotedMessage(m[2], example)
+		if merr != nil {
+			return termCommand{}, merr
 		}
-		if msg == "" {
-			return termCommand{}, fmt.Errorf("Isi pesan kosong. Contoh: *!\"ls -la\"*.")
+		return termCommand{Action: "new", Kind: kind, Message: msg}, nil
+	}
+	// Kirim ke terminal aktif: !"pesan".
+	if strings.HasPrefix(rest, `"`) {
+		msg, merr := parseQuotedMessage(rest, `!"ls -la"`)
+		if merr != nil {
+			return termCommand{}, merr
 		}
 		return termCommand{Action: "send", Message: msg}, nil
 	}
-	// Kompatibilitas sintaks lama: !baru claude|shell dan !#2 teks.
+	// Kompatibilitas sintaks lama: !c -2 / !b -3, !baru claude|shell, !#2 teks.
+	if m := reTermCmdSelect.FindStringSubmatch(rest); m != nil {
+		idx, err := parseSmallInt(m[2])
+		if err != nil || idx < 1 {
+			return termCommand{}, fmt.Errorf("Nomor terminal tidak valid. Contoh: *!s 2* untuk memilih sesi nomor 2.")
+		}
+		return termCommand{Action: "select", Index: idx}, nil
+	}
 	if m := reTermCmdLegacyNw.FindStringSubmatch(rest); m != nil {
 		kind := strings.ToLower(m[1])
 		if kind == "bash" {
@@ -102,7 +168,7 @@ func parseTerminalCommand(raw string) (termCommand, error) {
 	if m := reTermCmdLegacyN.FindStringSubmatch(rest); m != nil {
 		idx, err := parseSmallInt(m[1])
 		if err != nil || idx < 1 {
-			return termCommand{}, fmt.Errorf("Nomor terminal tidak valid. Contoh: *!c -2*.")
+			return termCommand{}, fmt.Errorf("Nomor terminal tidak valid. Contoh: *!s 2*.")
 		}
 		msg := strings.TrimSpace(m[2])
 		if msg == "" {
@@ -182,9 +248,9 @@ func (n *notifyService) execTerminalCommand(ctx context.Context, raw, server str
 	case "status":
 		return n.termCmdStatus(ctx, server)
 	case "new":
-		return n.termCmdNew(ctx, cmd)
+		return n.termCmdNew(ctx, cmd, server, bot)
 	case "select":
-		return n.termCmdSelect(ctx, cmd)
+		return n.termCmdSelect(ctx, cmd, server, bot)
 	case "send":
 		return n.termCmdSend(ctx, cmd, server, bot)
 	}
@@ -229,12 +295,12 @@ func (n *notifyService) termCmdStatus(ctx context.Context, server string) termCm
 			}
 		}
 	}
-	b.WriteString("\nKirim pesan: *!\"isi pesan\"*. Pilih terminal: *!c -2*. Sesi baru: *!b* (bash) / *!c* (Claude).")
+	b.WriteString("\nPilih sesi: *!s 2* lalu *!\"pesan\"* (atau langsung *!s 2 \"pesan\"*). Sesi baru + langsung jalan: *!c \"pesan\"* (Claude) / *!b \"perintah\"* (bash).")
 	res.Reply = b.String()
 	return res
 }
 
-func (n *notifyService) termCmdNew(ctx context.Context, cmd termCommand) termCmdResult {
+func (n *notifyService) termCmdNew(ctx context.Context, cmd termCommand, server string, bot BotConfig) termCmdResult {
 	kind := cmd.Kind
 	if kind == "" {
 		kind = "claude"
@@ -257,8 +323,26 @@ func (n *notifyService) termCmdNew(ctx context.Context, cmd termCommand) termCmd
 	}
 	res := termCmdResult{
 		Action: "new", Kind: kind, SessionID: sess.ID, SelectedSessionID: sess.ID,
-		Reply: fmt.Sprintf("Sesi *%s* baru dibuat (id %s) dan dipilih sebagai terminal aktif.\nKirim pesan dengan *!\"isi pesan\"*, atau cek semua sesi dengan *!all*.",
-			label, short),
+	}
+	msg := strings.TrimSpace(cmd.Message)
+	if msg != "" {
+		c2, cancel2 := context.WithTimeout(ctx, 15*time.Second)
+		err = n.sendTermInput(c2, sess.ID, msg, kind, kind == "claude")
+		cancel2()
+		if err != nil {
+			res.Reply = fmt.Sprintf("Sesi *%s* baru dibuat (id %s) dan dipilih, tetapi pesan gagal dikirim: %v\nKirim ulang dengan *!\"isi pesan\"* atau cek *!all*.",
+				label, short, err)
+			if views, verr := n.termViews(ctx); verr == nil {
+				res.Sessions = n.termSessionsMeta(views)
+			}
+			return res
+		}
+		res.Sent = true
+		res.Reply = fmt.Sprintf("Sesi *%s* baru dibuat (id %s) dan dipilih sebagai terminal aktif.\n%s",
+			label, short, n.termForwardReply(bot, server, kind, title, sess.ID, msg))
+	} else {
+		res.Reply = fmt.Sprintf("Sesi *%s* baru dibuat (id %s) dan dipilih sebagai terminal aktif.\nKirim pesan dengan *!\"isi pesan\"*, atau cek semua sesi dengan *!all*.",
+			label, short)
 	}
 	if views, verr := n.termViews(ctx); verr == nil {
 		res.Sessions = n.termSessionsMeta(views)
@@ -266,7 +350,25 @@ func (n *notifyService) termCmdNew(ctx context.Context, cmd termCommand) termCmd
 	return res
 }
 
-func (n *notifyService) termCmdSelect(ctx context.Context, cmd termCommand) termCmdResult {
+// termForwardReply menyusun balasan konfirmasi pengiriman pesan ke terminal
+// memakai template bot "Forward" yang bisa diubah admin.
+func (n *notifyService) termForwardReply(bot BotConfig, server, kind, title, sessionID, msg string) string {
+	loc, _ := time.LoadLocation(n.store.settings().Timezone)
+	if loc == nil {
+		loc = time.Local
+	}
+	tpl := bot.Templates.Forward
+	if strings.TrimSpace(tpl) == "" {
+		tpl = defaultBotTemplates.Forward
+	}
+	return replaceNoteVars(tpl, map[string]string{
+		"server": server, "jenis": kindLabelBot(kind), "judul": title,
+		"pesan": clipRunes(msg, 500), "waktu": time.Now().In(loc).Format("02 Jan 2006 15:04"),
+		"sesi": sessionID, "id": sessionID,
+	})
+}
+
+func (n *notifyService) termCmdSelect(ctx context.Context, cmd termCommand, server string, bot BotConfig) termCmdResult {
 	views, err := n.termViews(ctx)
 	if err != nil {
 		return termCmdResult{Action: "select", Reply: "Tidak bisa membaca sesi terminal: " + err.Error()}
@@ -282,6 +384,17 @@ func (n *notifyService) termCmdSelect(ctx context.Context, cmd termCommand) term
 	}
 	target := views[cmd.Index-1]
 	n.setTermSelectedID(target.sess.ID)
+	if msg := strings.TrimSpace(cmd.Message); msg != "" {
+		sent := n.termCmdSend(ctx, termCommand{Action: "send", Message: msg}, server, bot)
+		sent.Action = "select"
+		sent.Index = cmd.Index
+		sent.SelectedSessionID = target.sess.ID
+		if sent.Reply != "" {
+			sent.Reply = fmt.Sprintf("Terminal nomor %d (*%s* — %s) dipilih.\n%s",
+				cmd.Index, kindLabelBot(target.kind), target.sess.Title, sent.Reply)
+		}
+		return sent
+	}
 	return termCmdResult{
 		Action: "select", Index: cmd.Index, Kind: target.kind, SessionID: target.sess.ID, SelectedSessionID: target.sess.ID,
 		Sessions: n.termSessionsMeta(views),
@@ -349,24 +462,12 @@ func (n *notifyService) termCmdSend(ctx context.Context, cmd termCommand, server
 		return termCmdResult{Action: "send", Reply: termNoSessionMsg}
 	}
 	c2, cancel2 := context.WithTimeout(ctx, 10*time.Second)
-	err = n.sendTermInput(c2, target.sess.ID, msg, target.kind)
+	err = n.sendTermInput(c2, target.sess.ID, msg, target.kind, false)
 	cancel2()
 	if err != nil {
 		return termCmdResult{Action: "send", SessionID: target.sess.ID, Reply: "Gagal mengirim pesan ke terminal: " + err.Error()}
 	}
-	loc, _ := time.LoadLocation(n.store.settings().Timezone)
-	if loc == nil {
-		loc = time.Local
-	}
-	tpl := bot.Templates.Forward
-	if strings.TrimSpace(tpl) == "" {
-		tpl = defaultBotTemplates.Forward
-	}
-	reply := replaceNoteVars(tpl, map[string]string{
-		"server": server, "jenis": kindLabelBot(target.kind), "judul": target.sess.Title,
-		"pesan": clipRunes(msg, 500), "waktu": time.Now().In(loc).Format("02 Jan 2006 15:04"),
-		"sesi": target.sess.ID, "id": target.sess.ID,
-	})
+	reply := n.termForwardReply(bot, server, target.kind, target.sess.Title, target.sess.ID, msg)
 	return termCmdResult{
 		Action: "send", SessionID: target.sess.ID, SelectedSessionID: target.sess.ID, Sent: true,
 		Kind: target.kind, Sessions: n.termSessionsMeta(views), Reply: reply,

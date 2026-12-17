@@ -222,15 +222,9 @@ func (a *assistantService) systemPrompt(settings AssistantSettings, source, acto
 	b.WriteString(`
 Kamu mempunyai tool (function calling) untuk:
 - Notifikasi: baca ringkasan, ubah pengaturan, CRUD kategori & template pesan, CRUD penerima, ubah konfigurasi bot WhatsApp, baca log.
-- Terminal VPS: jalankan perintah terminal lewat tool terminal_command dengan aturan yang sama persis seperti bot WhatsApp/Notifikasi — !"isi pesan" (kirim isi pesan ke terminal aktif yang sudah ada; isi wajib dibungkus tanda kutip ganda), !b (buat terminal bash baru), !c (buat terminal Claude baru), !c -2 (pilih terminal nomor 2 untuk pesan selanjutnya), !all (cek status semua terminal yang sedang running). Aturan awalan ! ini hanya untuk pesan yang masuk lewat WhatsApp; di chat web pengguna bebas meminta secara natural. Pilihan terminal aktif dipakai bersama bot WhatsApp sehingga keduanya sinkron. Jika tidak ada terminal terbuka, jawab "Belum ada sesi terminal terbuka.".
+- Terminal VPS: jalankan perintah terminal lewat tool terminal_command dengan aturan yang sama persis seperti bot WhatsApp/Notifikasi — !all (lihat semua sesi & nomornya), !s N (pilih sesi nomor N untuk melanjutkan sesi lama), !s N "pesan" (pilih sesi N lalu langsung kirim pesan), !"pesan" (kirim ke terminal aktif; isi wajib dibungkus tanda kutip ganda), !c "pesan" (buat sesi Claude baru lalu langsung jalankan pesan), !b "perintah" (buat sesi bash baru lalu langsung jalankan perintah), !c / !b (buat sesi baru tanpa pesan). Aturan awalan ! ini hanya untuk pesan yang masuk lewat WhatsApp; di chat web pengguna bebas meminta secara natural. Pilihan terminal aktif dipakai bersama bot WhatsApp sehingga keduanya sinkron. Jika tidak ada terminal terbuka, jawab "Belum ada sesi terminal terbuka.".
   TUTORIAL TERMINAL VIA WA: jika pengguna bertanya cara mengirim perintah/pesan ke terminal, atau minta tutorial memakai terminal lewat pesan WhatsApp, langsung kirim aturan singkat ini (jangan menyarankan dashboard, SSH, atau tmux):
-  Cara kirim perintah ke terminal lewat WA:
-  • !"perintah" — kirim ke terminal aktif (isi wajib pakai tanda kutip ganda, contoh !"ls -la")
-  • !b — buka terminal bash baru
-  • !c — buka terminal Claude baru
-  • !c -N — buka terminal Claude baru sekaligus pilih terminal nomor N (contoh !c -2)
-  • !all — cek semua terminal yang sedang running
-  Semua pesan berawalan ! hanya berlaku lewat WhatsApp.
+  ` + termTutorialText
 - WhatsApp: cek status dan kirim pesan memakai sesi gateway yang sama dengan Notifikasi.
 - Google Drive: daftar/cari, baca, buat, ubah nama/isi, pindahkan ke sampah/hapus, buat folder.
 - Google Calendar: daftar kalender, daftar/buat/ubah/hapus acara.
@@ -244,7 +238,21 @@ Aturan penting:
 - Jika tool mengembalikan error, baca pesannya; coba perbaiki argumen bila masuk akal atau jelaskan penyebabnya ke pengguna.
 - Untuk pertanyaan waktu acara, gunakan zona waktu pengguna (bawaan dari Notifikasi bila ada).
 - Jangan pernah menampilkan token, API key, client secret, atau isi kredensial lain.
-- Jawab ringkas dan langsung ke inti dalam bahasa yang dipakai pengguna. Sebutkan ID/nama/link penting setelah aksi berhasil. Jangan gunakan tabel markdown.`)
+- Jawab ringkas dan langsung ke inti dalam bahasa yang dipakai pengguna. Sebutkan ID/nama/link penting setelah aksi berhasil. Jangan gunakan tabel markdown.
+
+Pencatatan & pembaruan konteks (folder Google Drive "0. AI ASSISTANT"):
+- Log percakapan WhatsApp/web, perintah terminal, keputusan, dan hasil aksi dicatat otomatis oleh server ke "8. LOGS/LOG-YYYY-MM-DD.md"; jangan menulis ulang log yang sama kecuali diminta pengguna.
+- Setiap interaksi WAJIB memeriksa apakah konteks perlu diperbarui, lalu memperbarui berkas yang relevan di folder tersebut dengan drive_update (baca dulu dengan drive_read agar isi lama tidak hilang):
+  • fakta/preferensi/keputusan baru atau hal yang belum selesai → "0. MEMORY/MEMORY.md"
+  • aturan/instruksi → "2. INSTRUCTIONS/INSTRUCTIONS.md"
+  • identitas/gaya bicara → "1. PERSONA/PERSONA.md"
+  • pengetahuan/referensi → "3. KNOWLEDGE/KNOWLEDGE.md"
+  • template prompt → "4. PROMPTS/PROMPTS.md"
+  • SOP/alur kerja → "5. WORKFLOWS/WORKFLOWS.md"
+  • integrasi/tool/status → "6. TOOLS/TOOLS.md"
+  • konteks proyek → "7. PROJECTS/PROJECTS.md"
+- Jika tidak ada perubahan konteks, tidak perlu menulis berkas apa pun; cukup jawab pengguna.
+- Cari folder/berkas lewat drive_list (query nama) bila ID-nya belum diketahui.`)
 
 	b.WriteString(asistenPersonaPrompt)
 
@@ -291,16 +299,21 @@ func (a *assistantService) runTurn(ctx context.Context, chatID, text, source, ac
 		if saved, aerr := a.store.appendMessage(chatID, msg); aerr == nil && len(saved.Messages) > 0 {
 			msg = saved.Messages[len(saved.Messages)-1]
 		}
+		a.journalAssistantTurn(source, actor, text, msg)
 		return msg, nil
 	}
 	settings := a.store.settings()
 	cred, err := a.s.routerCredentialsCtx(ctx)
 	if err != nil {
-		return a.failTurn(chatID, fmt.Errorf("kredensial router: %w", err))
+		msg, ferr := a.failTurn(chatID, fmt.Errorf("kredensial router: %w", err))
+		a.journalAssistantTurn(source, actor, text, msg)
+		return msg, ferr
 	}
 	key := strings.TrimSpace(cred.Key)
 	if key == "" {
-		return a.failTurn(chatID, errors.New("API key router belum tersedia di settings.json Claude Code"))
+		msg, ferr := a.failTurn(chatID, errors.New("API key router belum tersedia di settings.json Claude Code"))
+		a.journalAssistantTurn(source, actor, text, msg)
+		return msg, ferr
 	}
 	model := strings.TrimSpace(settings.Model)
 	if model == "" {
@@ -397,6 +410,7 @@ func (a *assistantService) runTurn(ctx context.Context, chatID, text, source, ac
 		if saved, aerr := a.store.appendMessage(chatID, msg); aerr == nil && len(saved.Messages) > 0 {
 			msg = saved.Messages[len(saved.Messages)-1]
 		}
+		a.journalAssistantTurn(source, actor, text, msg)
 		return msg, lastErr
 	}
 	if final == "" {
@@ -417,6 +431,7 @@ func (a *assistantService) runTurn(ctx context.Context, chatID, text, source, ac
 	if len(saved.Messages) > 0 {
 		msg = saved.Messages[len(saved.Messages)-1]
 	}
+	a.journalAssistantTurn(source, actor, text, msg)
 	return msg, nil
 }
 
