@@ -933,7 +933,7 @@ func (n *notifyService) vpsSnapshot(ctx context.Context, server string) string {
 	} else {
 		fmt.Fprintf(&b, "Sesi terminal aktif (%d):\n", len(views))
 		for i, v := range views {
-			line := fmt.Sprintf("- #%d %s — %s", i+1, kindLabelBot(v.kind), v.sess.Title)
+			line := fmt.Sprintf("- #%d %s", i+1, termSessionLabel(v.kind, v.sess.Title))
 			if v.hw != nil {
 				if v.hw.CWD != "" {
 					line += " · lokasi " + v.hw.CWD
@@ -1318,58 +1318,50 @@ func kindLabelBot(kind string) string {
 
 func (n *notifyService) answerTerminal(ctx context.Context, server string) string {
 	views, err := n.termViews(ctx)
-	var b strings.Builder
 	if err == nil && len(views) > 0 {
-		sel := n.termSelectedID()
-		fmt.Fprintf(&b, "Sesi terminal aktif di VPS %s (%d):\n", server, len(views))
-		for i, v := range views {
-			mark := ""
-			if sel != "" && v.sess.ID == sel {
-				mark = " ✅ aktif"
-			}
-			fmt.Fprintf(&b, "%d) %s — %s%s\n", i+1, kindLabelBot(v.kind), v.sess.Title, mark)
-			if v.hw != nil {
-				hw := v.hw
-				cmd := hw.Active
-				if cmd == "" {
-					cmd = hw.Command
-				}
-				if hw.CWD != "" {
-					fmt.Fprintf(&b, "   Lokasi: %s\n", hw.CWD)
-				}
-				if cmd != "" {
-					fmt.Fprintf(&b, "   Perintah: %s\n", cmd)
-				}
-				fmt.Fprintf(&b, "   Status: %s · %s · CPU %s\n", hw.Status, durID(hw.Elapsed), pct1(hw.CPU))
-				if hw.LastSummary != "" {
-					fmt.Fprintf(&b, "   Cuplikan: %s\n", clipRunes(strings.ReplaceAll(hw.LastSummary, "\n", " "), 150))
-				}
-			}
-		}
-		b.WriteString("\nPilih sesi: *!s 2* lalu *!\"pesan\"*. Sesi baru + langsung jalan: *!c \"pesan\"* (Claude) / *!b \"perintah\"* (bash). Semua sesi: *!all*.")
-		return b.String()
+		return n.renderTermSessions(server, views)
 	}
 	if err == nil {
-		b.WriteString(termNoSessionMsg)
-		return b.String()
+		return termNoSessionMsg
 	}
 	// Terminal service unavailable: fall back to the hostwatch process view.
 	live := n.liveState()
 	if len(live.Terminals) == 0 {
-		fmt.Fprintf(&b, "Tidak ada sesi terminal yang sedang berjalan di VPS %s.", server)
-		return b.String()
+		return fmt.Sprintf("📋 *Sesi terminal — %s*\n\nTidak ada sesi terminal yang sedang berjalan.", server)
 	}
-	fmt.Fprintf(&b, "Sesi terminal aktif di VPS %s (%d):\n", server, len(live.Terminals))
+	var b strings.Builder
+	fmt.Fprintf(&b, "📋 *Sesi terminal — %s* (%d sesi)\n", server, len(live.Terminals))
 	for i, s := range live.Terminals {
-		cmd := s.Active
-		if cmd == "" {
-			cmd = s.Command
+		emoji := "⌨️"
+		if s.Kind == "claude" {
+			emoji = "🤖"
 		}
-		fmt.Fprintf(&b, "%d) %s — %s\n", i+1, s.KindLabel, s.CWD)
-		if cmd != "" {
-			fmt.Fprintf(&b, "   Perintah: %s\n", cmd)
+		label := s.KindLabel
+		if label == "" {
+			label = kindLabelBot(s.Kind)
 		}
-		fmt.Fprintf(&b, "   Status: %s · %s · CPU %s\n", s.Status, durID(s.Elapsed), pct1(s.CPU))
+		fmt.Fprintf(&b, "\n%s %s %s\n", termKeycap(i+1), emoji, label)
+		if s.CWD != "" {
+			fmt.Fprintf(&b, "   📁 %s\n", shortHomePath(s.CWD))
+		}
+		if s.Status == "aktif" {
+			fmt.Fprintf(&b, "   ⏳ *Sedang berjalan* · %s · CPU %s\n", durID(s.Elapsed), pct1(s.CPU))
+			if sum := oneLineClip(s.LastSummary, 180); sum != "" {
+				fmt.Fprintf(&b, "   📝 Progres terakhir: %s\n", sum)
+			} else if act := oneLineClip(s.Active, 140); act != "" {
+				fmt.Fprintf(&b, "   ⚙️ Proses: %s\n", act)
+			}
+		} else if s.Kind == "claude" {
+			fmt.Fprintf(&b, "   ✅ *Selesai* (menunggu perintah) · total %s\n", durID(s.Elapsed))
+			if sum := oneLineClip(s.LastSummary, 180); sum != "" {
+				fmt.Fprintf(&b, "   💬 Hasil terakhir: %s\n", sum)
+			}
+		} else {
+			fmt.Fprintf(&b, "   ✅ *Siap* (menunggu perintah) · %s\n", durID(s.Elapsed))
+			if act := oneLineClip(s.Active, 140); act != "" {
+				fmt.Fprintf(&b, "   ⚙️ Proses: %s\n", act)
+			}
+		}
 	}
 	return b.String()
 }

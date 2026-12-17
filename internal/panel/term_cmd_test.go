@@ -70,3 +70,45 @@ func TestParseTerminalCommandHelpOnBadFormat(t *testing.T) {
 		t.Fatalf("error harus berisi bantuan format, dapat: %v", err)
 	}
 }
+
+func TestRenderTermSessionsReadable(t *testing.T) {
+	n := &notifyService{}
+	n.setTermSelectedID("sess-1")
+	start := int64(1700000000)
+	views := []termView{
+		{
+			sess: termSessionInfo{ID: "sess-1", Kind: "claude", Title: "Claude Code", Started: start * 1000, Alive: true},
+			kind: "claude",
+			hw: &pollTerminal{
+				Kind: "claude", CWD: "/home/tamalanrea/proyek", Command: "claude", Active: "bash -c npm test",
+				Status: "aktif", Started: start, Elapsed: 125, CPU: 12.5,
+				LastActivity: 1700000120, LastSummary: "Bash: npm test\nsedang berjalan",
+			},
+		},
+		{
+			sess: termSessionInfo{ID: "sess-2", Kind: "claude", Title: "WA: Claude Code", Started: start * 1000, Alive: true},
+			kind: "claude",
+			hw: &pollTerminal{
+				Kind: "claude", CWD: "/home/tamalanrea", Command: "claude",
+				Status: "menunggu", Started: start, Elapsed: 300, CPU: 0.5,
+				LastActivity: 1700000000, LastSummary: "Selesai memperbaiki bug.",
+			},
+		},
+	}
+	out := n.renderTermSessions("VPS", views)
+	if !strings.Contains(out, "🎯 dipilih") {
+		t.Errorf("sesi terpilih harus ditandai: %s", out)
+	}
+	if strings.Contains(out, "Claude Code — Claude Code") || strings.Contains(out, "Claude Code — WA: Claude Code") {
+		t.Errorf("label jenis tidak boleh berulang: %s", out)
+	}
+	if !strings.Contains(out, "⏳") || !strings.Contains(out, "Progres terakhir: Bash: npm test sedang berjalan") {
+		t.Errorf("progres sesi berjalan harus tampil satu baris: %s", out)
+	}
+	if !strings.Contains(out, "✅ *Selesai*") || !strings.Contains(out, "Hasil terakhir: Selesai memperbaiki bug.") {
+		t.Errorf("hasil sesi selesai harus tampil: %s", out)
+	}
+	if !strings.Contains(out, "~/proyek") {
+		t.Errorf("path home harus dipendekkan: %s", out)
+	}
+}

@@ -67,6 +67,7 @@ const buildSections = () => [
       ]),
       p(h('b', null, t('Melanjutkan sesi lama: ')), code('!all'), t(' → '), code('!s 2'), t(' → '), code('!"lanjutkan pekerjaan tadi"'), t(' (atau singkat: '), code('!s 2 "lanjutkan pekerjaan tadi"'), t(').')),
       p(h('b', null, t('Sesi baru langsung jalan: ')), code('!c "kerjakan proyek ini"'), t(' untuk Claude Code, atau '), code('!b "ls -la"'), t(' untuk bash.')),
+      p(t('Balasan '), code('!all'), t(' menampilkan tiap sesi dengan status ringkas: '), h('b', null, t('⏳ Sedang berjalan')), t(' beserta progres terakhir, atau '), h('b', null, t('✅ Selesai')), t(' beserta hasil terakhir untuk Claude Code. Tanda 🎯 menandai sesi yang sedang dipilih.')),
       p(t('Jika belum ada sesi terminal terbuka, balasannya "Belum ada sesi terminal terbuka". Bot membalas dengan template konfirmasi yang bisa diubah di tab Bot → Konfirmasi pesan diteruskan ke terminal.')),
     ],
   },

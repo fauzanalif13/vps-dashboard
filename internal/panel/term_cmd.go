@@ -257,6 +257,151 @@ func (n *notifyService) execTerminalCommand(ctx context.Context, raw, server str
 	return termCmdResult{Reply: termCmdHelpMsg}
 }
 
+// termSessionLabel menyusun label singkat sesi tanpa mengulang jenis
+// ("Claude Code — Claude Code") untuk judul bawaan.
+func termSessionLabel(kind, title string) string {
+	label := kindLabelBot(kind)
+	t := strings.TrimSpace(title)
+	if t == "" || strings.EqualFold(t, label) || strings.EqualFold(t, kind) ||
+		strings.EqualFold(t, "WA: "+label) {
+		return label
+	}
+	return label + " — " + t
+}
+
+func termKeycap(n int) string {
+	if n >= 1 && n <= 9 {
+		return string(rune('0'+n)) + "\uFE0F\u20E3"
+	}
+	return fmt.Sprintf("%d.", n)
+}
+
+// shortHomePath memendekkan /home/<user>/... menjadi ~/...
+func shortHomePath(p string) string {
+	p = strings.TrimSpace(p)
+	if !strings.HasPrefix(p, "/home/") {
+		return p
+	}
+	rest := strings.TrimPrefix(p, "/home/")
+	if i := strings.IndexByte(rest, '/'); i >= 0 {
+		if i == 0 {
+			return p
+		}
+		return "~" + rest[i:]
+	}
+	return "~"
+}
+
+func relAgoID(ts int64) string {
+	if ts <= 0 {
+		return ""
+	}
+	d := time.Now().Unix() - ts
+	if d < 0 {
+		d = 0
+	}
+	switch {
+	case d < 60:
+		return "baru saja"
+	case d < 3600:
+		return fmt.Sprintf("%d mnt lalu", d/60)
+	case d < 86400:
+		return fmt.Sprintf("%d jam lalu", d/3600)
+	default:
+		return fmt.Sprintf("%d hari lalu", d/86400)
+	}
+}
+
+func oneLineClip(s string, max int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	return clipRunes(s, max)
+}
+
+// renderTermSessions menyusun daftar sesi terminal yang ringkas dan mudah
+// dibaca untuk balasan !all / perintah terminal di WhatsApp.
+func (n *notifyService) renderTermSessions(server string, views []termView) string {
+	sel := n.termSelectedID()
+	selExists := false
+	for _, v := range views {
+		if sel != "" && v.sess.ID == sel {
+			selExists = true
+			break
+		}
+	}
+	if !selExists {
+		sel = ""
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "📋 *Sesi terminal — %s* (%d sesi)\n", server, len(views))
+	seenSummary := map[string]int{}
+	for i, v := range views {
+		emoji := "⌨️"
+		if v.kind == "claude" {
+			emoji = "🤖"
+		}
+		head := fmt.Sprintf("%s %s %s", termKeycap(i+1), emoji, termSessionLabel(v.kind, v.sess.Title))
+		if sel != "" && v.sess.ID == sel {
+			head += "  🎯 dipilih"
+		}
+		b.WriteString("\n" + head + "\n")
+		if v.hw == nil {
+			b.WriteString("   ℹ️ Sesi hidup · status proses belum terpantau\n")
+			continue
+		}
+		hw := v.hw
+		if hw.CWD != "" {
+			fmt.Fprintf(&b, "   📁 %s\n", shortHomePath(hw.CWD))
+		}
+		var summary string
+		dupOf := 0
+		if s := strings.TrimSpace(hw.LastSummary); s != "" {
+			summary = oneLineClip(s, 180)
+			key := hw.CWD + "|" + summary
+			if prev, dup := seenSummary[key]; dup {
+				dupOf = prev
+				summary = ""
+			} else {
+				seenSummary[key] = i + 1
+			}
+		}
+		printSummary := func(prefix string) {
+			if summary != "" {
+				fmt.Fprintf(&b, "   %s: %s\n", prefix, summary)
+			} else if dupOf > 0 {
+				fmt.Fprintf(&b, "   %s: lihat sesi %s (proyek yang sama)\n", prefix, termKeycap(dupOf))
+			}
+		}
+		if hw.Status == "aktif" {
+			fmt.Fprintf(&b, "   ⏳ *Sedang berjalan* · %s · CPU %s\n", durID(hw.Elapsed), pct1(hw.CPU))
+			if summary != "" || dupOf > 0 {
+				printSummary("📝 Progres terakhir")
+			} else if act := oneLineClip(hw.Active, 140); act != "" {
+				fmt.Fprintf(&b, "   ⚙️ Proses: %s\n", act)
+			}
+			if ago := relAgoID(hw.LastActivity); ago != "" {
+				fmt.Fprintf(&b, "   🕒 Aktivitas terakhir: %s\n", ago)
+			}
+		} else if v.kind == "claude" {
+			fmt.Fprintf(&b, "   ✅ *Selesai* (menunggu perintah) · total %s\n", durID(hw.Elapsed))
+			printSummary("💬 Hasil terakhir")
+			if ago := relAgoID(hw.LastActivity); ago != "" {
+				fmt.Fprintf(&b, "   🕒 Terakhir aktif: %s\n", ago)
+			}
+		} else {
+			fmt.Fprintf(&b, "   ✅ *Siap* (menunggu perintah) · %s\n", durID(hw.Elapsed))
+			if act := oneLineClip(hw.Active, 140); act != "" {
+				fmt.Fprintf(&b, "   ⚙️ Proses: %s\n", act)
+			}
+		}
+	}
+	b.WriteString("\n")
+	if sel == "" {
+		b.WriteString("_Belum ada sesi dipilih; *!\"pesan\"* dikirim ke sesi Claude terbaru._\n")
+	}
+	b.WriteString("Pilih sesi: *!s 2* · Kirim: *!\"pesan\"* · Sesi baru: *!c \"pesan\"* (Claude) / *!b \"perintah\"* (bash)")
+	return b.String()
+}
+
 func (n *notifyService) termCmdStatus(ctx context.Context, server string) termCmdResult {
 	views, err := n.termViews(ctx)
 	if err != nil {
@@ -268,35 +413,13 @@ func (n *notifyService) termCmdStatus(ctx context.Context, server string) termCm
 		return res
 	}
 	sel := n.termSelectedID()
-	var b strings.Builder
-	fmt.Fprintf(&b, "Sesi terminal aktif di VPS %s (%d):\n", server, len(views))
-	for i, v := range views {
-		mark := ""
+	for _, v := range views {
 		if sel != "" && v.sess.ID == sel {
-			mark = " ✅ aktif"
 			res.SelectedSessionID = v.sess.ID
-		}
-		fmt.Fprintf(&b, "%d) %s — %s%s\n", i+1, kindLabelBot(v.kind), v.sess.Title, mark)
-		if v.hw != nil {
-			hw := v.hw
-			cmd := hw.Active
-			if cmd == "" {
-				cmd = hw.Command
-			}
-			if hw.CWD != "" {
-				fmt.Fprintf(&b, "   Lokasi: %s\n", hw.CWD)
-			}
-			if cmd != "" {
-				fmt.Fprintf(&b, "   Perintah: %s\n", cmd)
-			}
-			fmt.Fprintf(&b, "   Status: %s · %s · CPU %s\n", hw.Status, durID(hw.Elapsed), pct1(hw.CPU))
-			if hw.LastSummary != "" {
-				fmt.Fprintf(&b, "   Cuplikan: %s\n", clipRunes(strings.ReplaceAll(hw.LastSummary, "\n", " "), 150))
-			}
+			break
 		}
 	}
-	b.WriteString("\nPilih sesi: *!s 2* lalu *!\"pesan\"* (atau langsung *!s 2 \"pesan\"*). Sesi baru + langsung jalan: *!c \"pesan\"* (Claude) / *!b \"perintah\"* (bash).")
-	res.Reply = b.String()
+	res.Reply = n.renderTermSessions(server, views)
 	return res
 }
 
@@ -390,16 +513,16 @@ func (n *notifyService) termCmdSelect(ctx context.Context, cmd termCommand, serv
 		sent.Index = cmd.Index
 		sent.SelectedSessionID = target.sess.ID
 		if sent.Reply != "" {
-			sent.Reply = fmt.Sprintf("Terminal nomor %d (*%s* — %s) dipilih.\n%s",
-				cmd.Index, kindLabelBot(target.kind), target.sess.Title, sent.Reply)
+			sent.Reply = fmt.Sprintf("Terminal nomor %d (*%s*) dipilih.\n%s",
+				cmd.Index, termSessionLabel(target.kind, target.sess.Title), sent.Reply)
 		}
 		return sent
 	}
 	return termCmdResult{
 		Action: "select", Index: cmd.Index, Kind: target.kind, SessionID: target.sess.ID, SelectedSessionID: target.sess.ID,
 		Sessions: n.termSessionsMeta(views),
-		Reply: fmt.Sprintf("Terminal nomor %d (*%s* — %s) dipilih sebagai terminal aktif.\nKirim pesan dengan *!\"isi pesan\"*.",
-			cmd.Index, kindLabelBot(target.kind), target.sess.Title),
+		Reply: fmt.Sprintf("Terminal nomor %d (*%s*) dipilih sebagai terminal aktif.\nKirim pesan dengan *!\"isi pesan\"*.",
+			cmd.Index, termSessionLabel(target.kind, target.sess.Title)),
 	}
 }
 
