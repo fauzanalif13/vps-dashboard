@@ -23,6 +23,8 @@ func TestParseTerminalCommand(t *testing.T) {
 		{raw: `!c "kerjakan proyek ini"`, action: "new", kind: "claude", msg: "kerjakan proyek ini"},
 		{raw: `!s 2`, action: "select", index: 2},
 		{raw: `!s 2 "lanjutkan sesi"`, action: "select", index: 2, msg: "lanjutkan sesi"},
+		{raw: "!s 2 \"baris satu\n\nbaris dua\"", action: "select", index: 2, msg: "baris satu\n\nbaris dua"},
+		{raw: "!c \"baris satu\nbaris dua\"", action: "new", kind: "claude", msg: "baris satu\nbaris dua"},
 		{raw: `!S 3`, action: "select", index: 3},
 		{raw: `!close 2`, action: "close", index: 2},
 		{raw: `!CLOSE 1`, action: "close", index: 1},
@@ -49,6 +51,7 @@ func TestParseTerminalCommand(t *testing.T) {
 		{raw: `!close`, wantErr: true},
 		{raw: `!close 0`, wantErr: true},
 		{raw: `!close dua`, wantErr: true},
+		{raw: `!c 2`, wantErr: true},
 	}
 	for _, tc := range cases {
 		cmd, err := parseTerminalCommand(tc.raw)

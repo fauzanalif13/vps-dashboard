@@ -68,12 +68,13 @@ type termCommand struct {
 }
 
 var (
-	reTermCmdSelectNew = regexp.MustCompile(`(?i)^(?:s|sesi|pilih|select)\s+(\d+)(?:\s+(.*))?$`)
+	reTermCmdSelectNew = regexp.MustCompile(`(?is)^(?:s|sesi|pilih|select)\s+(\d+)(?:\s+(.*))?$`)
 	reTermCmdClose     = regexp.MustCompile(`(?i)^close\s+(\d+)$`)
-	reTermCmdNewMsg    = regexp.MustCompile(`(?i)^([bc])\s+(.+)$`)
+	reTermCmdKindNum   = regexp.MustCompile(`(?i)^([bc])\s+(\d+)$`)
+	reTermCmdNewMsg    = regexp.MustCompile(`(?is)^([bc])\s+(.+)$`)
 	// Kompatibilitas sintaks lama.
 	reTermCmdSelect   = regexp.MustCompile(`(?i)^([bc])\s*-\s*(\d+)$`)
-	reTermCmdLegacyN  = regexp.MustCompile(`^#(\d+)(?:\s+(.*))?$`)
+	reTermCmdLegacyN  = regexp.MustCompile(`(?s)^#(\d+)(?:\s+(.*))?$`)
 	reTermCmdLegacyNw = regexp.MustCompile(`(?is)^(?:baru|new)\s+(claude|shell|bash)(?:\s+(.*))?$`)
 )
 
@@ -147,6 +148,10 @@ func parseTerminalCommand(raw string) (termCommand, error) {
 			return termCommand{}, fmt.Errorf("Nomor terminal tidak valid. Contoh: *!s 2* untuk memilih sesi nomor 2.")
 		}
 		return termCommand{Action: "select", Index: idx}, nil
+	}
+	// Sering tertukar: !c 2 / !b 2 dimaksudkan untuk memilih sesi nomor 2.
+	if m := reTermCmdKindNum.FindStringSubmatch(rest); m != nil {
+		return termCommand{}, fmt.Errorf("Untuk memilih/menutup sesi nomor %s gunakan *!s %s* / *!close %s*.\nUntuk sesi baru + pesan: *!c \"pesan\"* (Claude) atau *!b \"perintah\"* (bash).", m[2], m[2], m[2])
 	}
 	// Sesi baru + langsung kirim pesan: !c "pesan" atau !b "perintah".
 	if m := reTermCmdNewMsg.FindStringSubmatch(rest); m != nil {
