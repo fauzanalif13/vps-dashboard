@@ -6,7 +6,7 @@ Satu binary Go, UI HTML/CSS/JS tanpa framework, dan Docker Compose untuk menjala
 
 > Dibuat oleh **Fauzan Alif Anwar** · watermark tampil di terminal, halaman masuk, dan sidebar dashboard.
 
-> **Remote work lewat chat WhatsApp:** aktifkan menu Notifikasi untuk memantau VPS, menerima peringatan, dan mengirim perintah langsung ke terminal atau sesi Claude Code dari chat WA (`!lanjutkan`, `!#2 teks`, `!baru claude`). Lihat [Notifikasi WhatsApp](#notifikasi-whatsapp-wa-go) dan [share-via-wa.md](share-via-wa.md).
+> **Remote work lewat chat WhatsApp:** aktifkan menu Notifikasi untuk memantau VPS, menerima peringatan, dan mengirim perintah langsung ke terminal atau sesi Claude Code dari chat WA (`!"isi pesan"`, `!b`, `!c`, `!c -2`, `!all`; sinkron dengan AI Assistant). Lihat [Notifikasi WhatsApp](#notifikasi-whatsapp-wa-go) dan [share-via-wa.md](share-via-wa.md).
 
 ## Pasang cepat (VPS baru)
 
@@ -249,7 +249,7 @@ Agar tetap jalan setelah reboot tanpa login SSH, aktifkan linger (mungkin butuh 
 
 ### Notifikasi WhatsApp (wa-go)
 
-Menu **Notifikasi** mencatat kegiatan VPS dan mengirimkannya ke WhatsApp lewat gateway `wa-go` (repo terpisah, API bergaya WAHA). Fitur: kategori & template pesan yang bisa diatur, penerima nomor/grup, jam tenang, peringatan disk/memori, progres backup, sesi terminal, ringkasan Claude Code (hook Stop/Notification), bot asisten WA (status, monitoring, docker, backup, terminal), serta forward pesan WA ke terminal/Claude Code dengan awalan `!` (atau `!#2 teks` untuk sesi nomor 2, `!baru claude` / `!baru shell`).
+Menu **Notifikasi** mencatat kegiatan VPS dan mengirimkannya ke WhatsApp lewat gateway `wa-go` (repo terpisah, API bergaya WAHA). Fitur: kategori & template pesan yang bisa diatur, penerima nomor/grup, jam tenang, peringatan disk/memori, progres backup, sesi terminal, ringkasan Claude Code (hook Stop/Notification), bot asisten WA (status, monitoring, docker, backup, terminal), serta forward pesan WA ke terminal/Claude Code dengan awalan `!` (`!"isi pesan"` ke terminal aktif, `!b` / `!c` buat terminal bash/Claude baru, `!c -2` pilih terminal nomor 2, `!all` status semua terminal). Aturan dan terminal aktif yang sama dipakai AI Assistant.
 
 ```sh
 # 1. Build image wa-go dari repo wa-go Anda

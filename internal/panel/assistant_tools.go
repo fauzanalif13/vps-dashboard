@@ -173,7 +173,7 @@ func pStrArr(desc string) map[string]any {
 // ---------- definitions ----------
 
 func (s *Server) assistantTools() []assistantTool {
-	return []assistantTool{
+	tools := []assistantTool{
 		{
 			Name:        "assistant_status",
 			Description: "Lihat status asisten: akun Google yang tertaut (id, email, nama), status koneksi WhatsApp gateway milik Notifikasi, apakah Google OAuth/Maps sudah dikonfigurasi, dan jumlah kategori/penerima notifikasi.",
@@ -708,6 +708,7 @@ func (s *Server) assistantTools() []assistantTool {
 			Run: assistantMapsDirections,
 		},
 	}
+	return append(tools, s.assistantMCPAssistantTools()...)
 }
 
 func assistantTerminalCommand(ctx context.Context, s *Server, args map[string]any) (any, error) {
@@ -734,6 +735,7 @@ func (s *Server) assistantStatusTool(ctx context.Context) map[string]any {
 	set := s.assistant.store.settings()
 	out["googleOAuthConfigured"] = set.GoogleClientID != "" && set.GoogleClientSecret != ""
 	out["mapsConfigured"] = set.MapsAPIKey != ""
+	out["mcpServers"] = s.assistantMCPSummary()
 	if s.notify != nil {
 		wa := s.notify.liveState().WA
 		out["whatsapp"] = map[string]any{"state": wa.State, "phone": wa.Phone, "pushName": wa.PushName, "error": wa.Error}
@@ -801,7 +803,7 @@ func (s *Server) runAssistantTool(ctx context.Context, name string, args map[str
 }
 
 func assistantToolSummary(name string, args map[string]any) string {
-	for _, k := range []string{"name", "summary", "query", "address", "fileId", "eventId", "target", "key", "id", "origin", "command", "text"} {
+	for _, k := range []string{"name", "title", "summary", "query", "address", "fileId", "eventId", "target", "key", "id", "origin", "command", "text", "page_id", "database_id", "issueId", "designId", "team"} {
 		if v := argStr(args, k); v != "" {
 			return clipRunes(name+" · "+v, 110)
 		}

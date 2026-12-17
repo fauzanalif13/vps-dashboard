@@ -84,6 +84,7 @@ func (s *Server) handleAssistantConfig(w http.ResponseWriter, r *http.Request) e
 	writeJSON(w, 200, map[string]any{
 		"settings":    s.assistantPublicSettings(set),
 		"accounts":    s.assistantPublicAccounts(),
+		"mcpServers":  s.assistantMCPPublic(),
 		"chats":       s.assistantChatSummaries(),
 		"redirectUri": s.assistantRedirectURI(r, set),
 		"routerModel": routerModel,

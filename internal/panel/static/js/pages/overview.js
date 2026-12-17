@@ -306,7 +306,7 @@ function tourSteps(ctx) {
       icon: 'bell', title: t('Bot asisten WhatsApp'), where: t('Notifikasi · Bot'), page: '#/notify/bot', target: 'notify-bot', need: 'admin',
       body: [
         t('Bot membalas chat dari nomor yang diizinkan. Anda bisa menanyakan status, monitoring, docker, backup, terminal, dan ringkasan Claude Code.'),
-        t('Awali pesan dengan ! untuk meneruskannya langsung ke terminal, misalnya !baru claude atau !#2 teks.'),
+        t('Kirim perintah terminal dengan awalan !: !"isi pesan" ke terminal aktif, !b / !c buat terminal bash/Claude baru, !c -2 pilih terminal nomor 2, !all cek semua terminal.'),
       ],
       tips: [t('Isi daftar nomor yang diizinkan agar hanya Anda yang dilayani bot.')],
     },

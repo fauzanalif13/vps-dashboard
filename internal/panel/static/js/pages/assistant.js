@@ -32,6 +32,7 @@ export default function assistantPage(el, ctx) {
   const TABS = [
     ['chat', 'Chat'],
     ['google', 'Akun Google'],
+    ['mcp', 'Integrasi MCP'],
     ['pengaturan', 'Pengaturan'],
   ];
   let tab = ctx.route.rest[0] || 'chat';
@@ -42,10 +43,11 @@ export default function assistantPage(el, ctx) {
     h('div', { class: 'head' },
       h('h1', { class: 'display md' }, a, h('em', null, b)),
       h('div', { class: 'chips' }, seg(TABS.map((x) => [x[0], t(x[1])]), tab, (k) => ctx.go('#/assistant/' + k)))),
-    h('p', { class: 'sub' }, t('Asisten AI yang terhubung ke model AI router VPS, Notifikasi WhatsApp, dan akun Google (Drive, Calendar, Maps). Semua bisa dikelola lewat chat.')),
+    h('p', { class: 'sub' }, t('Asisten AI yang terhubung ke model AI router VPS, Notifikasi WhatsApp, akun Google (Drive, Calendar, Maps), dan MCP (Linear, Notion, Canva). Semua bisa dikelola lewat chat.')),
     body);
   if (tab === 'chat') return chatView(body, ctx);
   if (tab === 'google') return googleView(body, ctx);
+  if (tab === 'mcp') return mcpView(body, ctx);
   return settingsView(body, ctx);
 }
 
@@ -352,6 +354,113 @@ function googleView(el, ctx) {
     if (justConnected) {
       toast(t('Akun Google berhasil ditautkan.'));
       try { history.replaceState(null, '', '#/assistant/google'); } catch { /* ignore */ }
+    }
+  };
+  load(connected === '1');
+  return () => { stopped = true; };
+}
+
+// ============================================================================
+// Integrasi MCP (Linear, Notion, Canva)
+// ============================================================================
+
+function mcpView(el, ctx) {
+  let stopped = false;
+  const wrap = h('div', { class: 'stack', style: { gap: '20px' } });
+  el.append(wrap);
+  const connected = ctx.route.query.get('connected');
+
+  const cardFor = (m, reload) => {
+    const ok = m.connected && !m.lastError;
+    const badge = h('span', { class: 'badge ' + (ok ? 'ok' : 'warn') },
+      h('span', { class: 'dot ' + (ok ? 'ok' : 'warn') }),
+      ok ? t('Terhubung') : (m.connected ? t('Ada galat') : t('Belum terhubung')));
+
+    const oauthBtn = btn(m.connected ? t('Hubungkan ulang (OAuth)') : t('Hubungkan (OAuth)'), {
+      kind: 'primary', icon: 'link', onclick: async (ev) => {
+        const b = ev.currentTarget;
+        b.disabled = true;
+        try {
+          const r = await api('/api/assistant/mcp/connect', { method: 'POST', body: { id: m.id, authMode: 'oauth' } });
+          if (r.url) location.href = r.url; else b.disabled = false;
+        } catch (e) { fail(e); b.disabled = false; }
+      },
+    });
+    const tokenInput = h('input', { class: 'field mono', type: 'password', autocomplete: 'off', placeholder: t('Token / API key (Bearer)') });
+    const tokenBtn = btn(t('Simpan token'), { sm: true, icon: 'check', onclick: async () => {
+      const token = tokenInput.value.trim();
+      if (!token) return;
+      tokenBtn.disabled = true;
+      try {
+        await api('/api/assistant/mcp/connect', { method: 'POST', body: { id: m.id, authMode: 'token', token } });
+        toast(t('Token {name} tersimpan.', { name: m.name }));
+        await reload();
+      } catch (e) { fail(e); await reload(); } finally { tokenBtn.disabled = false; }
+    } });
+    const refreshBtn = btn(t('Segarkan tool'), { sm: true, icon: 'refresh', disabled: !m.connected, onclick: async () => {
+      refreshBtn.disabled = true;
+      try {
+        const r = await api('/api/assistant/mcp/refresh', { method: 'POST', body: { id: m.id } });
+        toast(t('{n} tool dimuat dari {name}.', { n: r.toolCount ?? 0, name: m.name }));
+        await reload();
+      } catch (e) { fail(e); await reload(); } finally { refreshBtn.disabled = false; }
+    } });
+    const toggleBtn = btn(m.enabled ? t('Nonaktifkan') : t('Aktifkan'), { sm: true, onclick: async () => {
+      try {
+        await api('/api/assistant/mcp/toggle', { method: 'POST', body: { id: m.id, enabled: !m.enabled } });
+        await reload();
+      } catch (e) { fail(e); }
+    } });
+    const disconnectBtn = btn(t('Putuskan'), { kind: 'danger', sm: true, disabled: !m.connected, onclick: async () => {
+      if (!await confirmDialog({ title: t('Putuskan {name}?', { name: m.name }), text: t('Token dan daftar tool MCP untuk layanan ini akan dihapus dari AI Assistant.'), ok: t('Putuskan'), danger: true })) return;
+      try {
+        await api('/api/assistant/mcp/disconnect', { method: 'POST', body: { id: m.id } });
+        toast(t('{name} diputus.', { name: m.name }));
+        await reload();
+      } catch (e) { fail(e); }
+    } });
+
+    const tools = Array.isArray(m.tools) ? m.tools : [];
+    return h('div', { class: 'card stack', style: { gap: '12px' } },
+      h('div', { class: 'row wrap', style: { gap: '10px', alignItems: 'center' } },
+        h('div', { class: 'grow', style: { minWidth: 0 } },
+          h('div', { class: 'row wrap', style: { gap: '8px', alignItems: 'center' } },
+            h('h2', { style: { margin: 0 } }, m.name), badge,
+            h('span', { class: 'badge' + (m.enabled ? ' ok' : '') }, m.enabled ? t('Aktif') : t('Nonaktif')),
+            h('span', { class: 'chip mono' }, t('{n} tool', { n: m.toolCount || 0 }))),
+          m.description && h('p', { class: 'muted', style: { margin: '4px 0 0', fontSize: '13px' } }, m.description),
+          h('div', { class: 'faint mono', style: { fontSize: '11.5px', marginTop: '3px' } }, m.url)),
+        h('div', { class: 'row wrap', style: { gap: '8px' } }, oauthBtn, refreshBtn, toggleBtn, disconnectBtn)),
+      m.lastError && h('div', { class: 'notice bad' }, m.lastError),
+      m.connected && h('div', { class: 'muted', style: { fontSize: '12px' } },
+        (m.toolsAt ? t('Tool diperbarui {x}', { x: ago(m.toolsAt * 1000) }) : '') +
+        (m.toolsAt && m.connectedAt ? ' · ' : '') +
+        (m.connectedAt ? t('Dihubungkan {x}', { x: ago(m.connectedAt * 1000) }) : '')),
+      tools.length > 0 && h('details', null,
+        h('summary', { class: 'muted', style: { cursor: 'pointer', fontSize: '13px' } }, t('Lihat {n} tool', { n: tools.length })),
+        h('div', { class: 'row wrap', style: { gap: '6px', marginTop: '8px' } }, tools.map((n) => h('span', { class: 'chip mono', title: n }, n)))),
+      h('details', null,
+        h('summary', { class: 'muted', style: { cursor: 'pointer', fontSize: '13px' } }, t('Pakai token / API key (Bearer)')),
+        h('div', { class: 'stack', style: { gap: '8px', marginTop: '8px' } },
+          tokenInput,
+          h('div', { class: 'row wrap', style: { gap: '8px', alignItems: 'center' } }, tokenBtn,
+            h('span', { class: 'hint' }, t('Token disimpan di server dan tidak pernah dikirim ke browser. Berguna bila server MCP menerima personal API key.'))))));
+  };
+
+  const load = async (justConnected) => {
+    let cfg;
+    try { cfg = await api('/api/assistant/config'); } catch (e) { clear(wrap, h('div', { class: 'notice bad' }, e.message)); return; }
+    if (stopped) return;
+    const servers = cfg.mcpServers || [];
+    clear(wrap,
+      h('div', { class: 'card stack', style: { gap: '10px' } },
+        h('h2', null, t('Integrasi MCP')),
+        h('p', { class: 'muted', style: { margin: 0, lineHeight: 1.6, fontSize: '13px' } },
+          t('Hubungkan Linear, Notion, dan Canva lewat server MCP resmi (Streamable HTTP). Setelah terhubung, tool dari tiap layanan otomatis tersedia di chat AI Assistant dengan nama mcp_<server>_<tool>. OAuth membutuhkan URL publik HTTPS di tab Pengaturan.'))),
+      ...servers.map((m) => cardFor(m, () => load(false))));
+    if (justConnected) {
+      toast(t('Integrasi MCP berhasil dihubungkan.'));
+      try { history.replaceState(null, '', '#/assistant/mcp'); } catch { /* ignore */ }
     }
   };
   load(connected === '1');

@@ -137,10 +137,53 @@ type AssistantChat struct {
 	Messages []AssistantMessage `json:"messages"`
 }
 
+// MCPTool is one tool advertised by an MCP server (cached from tools/list).
+type MCPTool struct {
+	Name        string         `json:"name"`
+	Exposed     string         `json:"exposed,omitempty"` // nama function-calling ke model
+	Title       string         `json:"title,omitempty"`
+	Description string         `json:"description,omitempty"`
+	InputSchema map[string]any `json:"inputSchema,omitempty"`
+}
+
+// MCPServer is a remote MCP server (Linear/Notion/Canva). Kredensial OAuth
+// dan token disimpan di assistant.json dan tidak pernah dikirim ke browser.
+type MCPServer struct {
+	ID                 string    `json:"id"`
+	Name               string    `json:"name"`
+	URL                string    `json:"url"`
+	Enabled            bool      `json:"enabled"`
+	AuthMode           string    `json:"authMode"` // oauth | token
+	Token              string    `json:"token,omitempty"`
+	ClientID           string    `json:"clientId,omitempty"`
+	ClientSecret       string    `json:"clientSecret,omitempty"`
+	AccessToken        string    `json:"accessToken,omitempty"`
+	RefreshToken       string    `json:"refreshToken,omitempty"`
+	TokenExpiry        int64     `json:"tokenExpiry,omitempty"`
+	TokenEndpoint      string    `json:"tokenEndpoint,omitempty"`
+	Resource           string    `json:"resource,omitempty"`
+	Scope              string    `json:"scope,omitempty"`
+	RevocationEndpoint string    `json:"revocationEndpoint,omitempty"`
+	ConnectedAt        int64     `json:"connectedAt,omitempty"`
+	ToolsAt            int64     `json:"toolsAt,omitempty"`
+	LastError          string    `json:"lastError,omitempty"`
+	Tools              []MCPTool `json:"tools,omitempty"`
+}
+
+func (m MCPServer) clone() MCPServer {
+	out := m
+	if m.Tools != nil {
+		out.Tools = make([]MCPTool, len(m.Tools))
+		copy(out.Tools, m.Tools)
+	}
+	return out
+}
+
 type AssistantConfig struct {
 	Settings AssistantSettings `json:"settings"`
 	Accounts []GoogleAccount   `json:"accounts"`
 	Chats    []AssistantChat   `json:"chats"`
+	MCP      []MCPServer       `json:"mcp,omitempty"`
 }
 
 func nowUnix() int64 { return time.Now().Unix() }

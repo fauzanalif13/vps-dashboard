@@ -885,9 +885,10 @@ function bot(el, ctx, admin) {
           h('label', { class: 'lbl' }, t('Nama asisten'), aiName)),
         h('div', { class: 'notice info' },
           h('b', null, t('Kendali terminal tetap eksplisit: ')),
-          t('pesan berawalan '), h('b', null, '!'), t(' dikirim langsung ke terminal (contoh '),
-          h('b', null, '!lanjutkan pekerjaan'), t(', '), h('b', null, '!#2 teks'), t(', '),
-          h('b', null, '!baru claude'), t(' / '), h('b', null, '!baru shell'), t('). Selain itu semua pesan dijawab natural oleh asisten.')),
+          t('pesan berawalan '), h('b', null, '!'), t(' dikirim langsung ke terminal: '),
+          h('b', null, '!"isi pesan"'), t(' ke terminal aktif, '), h('b', null, '!b'), t(' terminal bash baru, '),
+          h('b', null, '!c'), t(' terminal Claude baru, '), h('b', null, '!c -2'), t(' pilih terminal nomor 2, '),
+          h('b', null, '!all'), t(' cek semua terminal. Aturannya sama dengan AI Assistant. Selain itu semua pesan dijawab natural oleh asisten.')),
         h('div', null, makeSave())),
 
       section(t('Model AI & percakapan'), t('Asisten memakai AI Router (OmniRoute) dengan API key yang sama seperti Claude Code. Kosongkan model untuk mengikuti model router aktif.'),

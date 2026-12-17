@@ -114,14 +114,14 @@ func parseTerminalCommand(raw string) (termCommand, error) {
 }
 
 type termCmdSession struct {
-	Index    int    `json:"index"`
-	ID       string `json:"id"`
-	Kind     string `json:"kind"`
-	Title    string `json:"title"`
-	Selected bool   `json:"selected"`
-	CWD      string `json:"cwd,omitempty"`
-	Command  string `json:"command,omitempty"`
-	Status   string `json:"status,omitempty"`
+	Index    int     `json:"index"`
+	ID       string  `json:"id"`
+	Kind     string  `json:"kind"`
+	Title    string  `json:"title"`
+	Selected bool    `json:"selected"`
+	CWD      string  `json:"cwd,omitempty"`
+	Command  string  `json:"command,omitempty"`
+	Status   string  `json:"status,omitempty"`
 	CPU      float64 `json:"cpu,omitempty"`
 }
 

@@ -257,6 +257,11 @@ func (s *Server) routes() http.Handler {
 	assist("POST /api/assistant/google/connect", s.admin(s.handleAssistantGoogleConnect))
 	assist("POST /api/assistant/google/disconnect", s.admin(s.handleAssistantGoogleDisconnect))
 	assist("GET /api/assistant/google/callback", http.HandlerFunc(s.handleAssistantGoogleCallback))
+	assist("POST /api/assistant/mcp/connect", s.admin(s.handleAssistantMCPConnect))
+	assist("POST /api/assistant/mcp/disconnect", s.admin(s.handleAssistantMCPDisconnect))
+	assist("POST /api/assistant/mcp/toggle", s.admin(s.handleAssistantMCPToggle))
+	assist("POST /api/assistant/mcp/refresh", s.admin(s.handleAssistantMCPRefresh))
+	assist("GET /api/assistant/mcp/callback", http.HandlerFunc(s.handleAssistantMCPCallback))
 
 	return s.recoverer(s.headers(s.hostCheck(mux)))
 }

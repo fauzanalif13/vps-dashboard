@@ -80,4 +80,23 @@ export default {
   'Maps API key': 'Maps API key', 'API key Google Maps Platform': 'Google Maps Platform API key',
   'Hapus API key yang tersimpan': 'Remove saved API key',
   'Simpan pengaturan': 'Save settings', 'Pengaturan AI Assistant disimpan.': 'AI Assistant settings saved.',
+  'Integrasi MCP': 'MCP Integrations',
+  'Asisten AI yang terhubung ke model AI router VPS, Notifikasi WhatsApp, akun Google (Drive, Calendar, Maps), dan MCP (Linear, Notion, Canva). Semua bisa dikelola lewat chat.':
+    'An AI assistant connected to the VPS AI router model, WhatsApp Notifications, Google accounts (Drive, Calendar, Maps), and MCP (Linear, Notion, Canva). Everything can be managed through chat.',
+  'Hubungkan Linear, Notion, dan Canva lewat server MCP resmi (Streamable HTTP). Setelah terhubung, tool dari tiap layanan otomatis tersedia di chat AI Assistant dengan nama mcp_<server>_<tool>. OAuth membutuhkan URL publik HTTPS di tab Pengaturan.':
+    'Connect Linear, Notion, and Canva through the official MCP servers (Streamable HTTP). Once connected, each service\'s tools are automatically available in AI Assistant chat as mcp_<server>_<tool>. OAuth requires a public HTTPS URL in the Settings tab.',
+  'Hubungkan (OAuth)': 'Connect (OAuth)', 'Hubungkan ulang (OAuth)': 'Reconnect (OAuth)',
+  'Ada galat': 'Has error', 'Aktif': 'Enabled', 'Nonaktif': 'Disabled',
+  'Nonaktifkan': 'Disable', 'Aktifkan': 'Enable', 'Segarkan tool': 'Refresh tools',
+  'Token / API key (Bearer)': 'Token / API key (Bearer)', 'Simpan token': 'Save token',
+  'Pakai token / API key (Bearer)': 'Use token / API key (Bearer)',
+  'Token disimpan di server dan tidak pernah dikirim ke browser. Berguna bila server MCP menerima personal API key.':
+    'The token is stored on the server and never sent to the browser. Useful when the MCP server accepts a personal API key.',
+  'Token {name} tersimpan.': '{name} token saved.', '{n} tool dimuat dari {name}.': '{n} tools loaded from {name}.',
+  'Putuskan {name}?': 'Disconnect {name}?',
+  'Token dan daftar tool MCP untuk layanan ini akan dihapus dari AI Assistant.':
+    'The token and MCP tool list for this service will be removed from AI Assistant.',
+  '{name} diputus.': '{name} disconnected.', 'Tool diperbarui {x}': 'Tools updated {x}',
+  'Dihubungkan {x}': 'Connected {x}', 'Lihat {n} tool': 'View {n} tools',
+  'Integrasi MCP berhasil dihubungkan.': 'MCP integration connected.',
 };

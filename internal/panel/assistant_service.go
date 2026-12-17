@@ -44,15 +44,20 @@ type assistantOAuthState struct {
 }
 
 type assistantService struct {
-	s      *Server
-	store  *assistantStore
-	mu     sync.Mutex
-	locks  map[string]*sync.Mutex
-	states map[string]assistantOAuthState
+	s           *Server
+	store       *assistantStore
+	mu          sync.Mutex
+	locks       map[string]*sync.Mutex
+	states      map[string]assistantOAuthState
+	mcpStates   map[string]assistantMCPOAuthState
+	mcpSessions map[string]*assistantMCPSession
 }
 
 func newAssistantService(s *Server, store *assistantStore) *assistantService {
-	return &assistantService{s: s, store: store, locks: map[string]*sync.Mutex{}, states: map[string]assistantOAuthState{}}
+	return &assistantService{
+		s: s, store: store, locks: map[string]*sync.Mutex{}, states: map[string]assistantOAuthState{},
+		mcpStates: map[string]assistantMCPOAuthState{}, mcpSessions: map[string]*assistantMCPSession{},
+	}
 }
 
 func (a *assistantService) chatLock(chatID string) *sync.Mutex {
@@ -97,6 +102,12 @@ func (a *assistantService) takeState(id string) (assistantOAuthState, bool) {
 // assistantRedirectURI derives the OAuth callback URL: explicit setting first,
 // then VD_ASSISTANT_PUBLIC_URL, then the request's own scheme and host.
 func (s *Server) assistantRedirectURI(r *http.Request, set AssistantSettings) string {
+	return s.assistantPublicBase(r, set) + "/api/assistant/google/callback"
+}
+
+// assistantPublicBase is the public dashboard base URL used to build OAuth
+// callback URLs (Google and MCP).
+func (s *Server) assistantPublicBase(r *http.Request, set AssistantSettings) string {
 	base := strings.TrimRight(strings.TrimSpace(set.PublicURL), "/")
 	if base == "" {
 		base = strings.TrimRight(strings.TrimSpace(os.Getenv("VD_ASSISTANT_PUBLIC_URL")), "/")
@@ -115,7 +126,7 @@ func (s *Server) assistantRedirectURI(r *http.Request, set AssistantSettings) st
 		}
 		base = scheme + "://" + r.Host
 	}
-	return base + "/api/assistant/google/callback"
+	return base
 }
 
 type googleTokenResponse struct {

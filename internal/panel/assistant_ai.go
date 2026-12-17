@@ -180,6 +180,29 @@ func (a *assistantService) systemPrompt(settings AssistantSettings, source, acto
 	} else {
 		b.WriteString("Google Maps API key sudah tersedia.\n")
 	}
+	{
+		var connected, missing []string
+		for _, m := range a.store.mcpServers() {
+			if !m.Enabled {
+				continue
+			}
+			if mcpServerConnected(m) {
+				label := m.Name + " (" + fmt.Sprint(len(m.Tools)) + " tool)"
+				if strings.TrimSpace(m.LastError) != "" {
+					label += " [galat: " + clipRunes(m.LastError, 120) + "]"
+				}
+				connected = append(connected, label)
+			} else {
+				missing = append(missing, m.Name)
+			}
+		}
+		if len(connected) > 0 {
+			b.WriteString("Integrasi MCP terhubung: " + strings.Join(connected, ", ") + ".\n")
+		}
+		if len(missing) > 0 {
+			b.WriteString("Integrasi MCP belum terhubung: " + strings.Join(missing, ", ") + " (pemilik dapat menghubungkannya di menu AI Assistant › MCP).\n")
+		}
+	}
 	if a.s != nil && a.s.notify != nil {
 		wa := a.s.notify.liveState().WA
 		waState := wa.State
@@ -199,12 +222,13 @@ func (a *assistantService) systemPrompt(settings AssistantSettings, source, acto
 	b.WriteString(`
 Kamu mempunyai tool (function calling) untuk:
 - Notifikasi: baca ringkasan, ubah pengaturan, CRUD kategori & template pesan, CRUD penerima, ubah konfigurasi bot WhatsApp, baca log.
-- Terminal VPS: jalankan perintah terminal lewat tool terminal_command dengan aturan yang sama persis seperti bot WhatsApp/Notifikasi — !"isi pesan" (kirim isi pesan ke terminal aktif yang sudah ada; isi wajib dibungkus tanda kutip ganda), !b (buat terminal bash baru), !c (buat terminal Claude baru), !c -2 (pilih terminal nomor 2 untuk pesan selanjutnya), !all (cek status semua terminal yang sedang running). Pilihan terminal aktif dipakai bersama bot WhatsApp sehingga keduanya sinkron. Jika tidak ada terminal terbuka, jawab "Belum ada sesi terminal terbuka.".
+- Terminal VPS: jalankan perintah terminal lewat tool terminal_command dengan aturan yang sama persis seperti bot WhatsApp/Notifikasi — !"isi pesan" (kirim isi pesan ke terminal aktif yang sudah ada; isi wajib dibungkus tanda kutip ganda), !b (buat terminal bash baru), !c (buat terminal Claude baru), !c -2 (pilih terminal nomor 2 untuk pesan selanjutnya), !all (cek status semua terminal yang sedang running). Aturan awalan ! ini hanya untuk pesan yang masuk lewat WhatsApp; di chat web pengguna bebas meminta secara natural. Pilihan terminal aktif dipakai bersama bot WhatsApp sehingga keduanya sinkron. Jika tidak ada terminal terbuka, jawab "Belum ada sesi terminal terbuka.".
 - WhatsApp: cek status dan kirim pesan memakai sesi gateway yang sama dengan Notifikasi.
 - Google Drive: daftar/cari, baca, buat, ubah nama/isi, pindahkan ke sampah/hapus, buat folder.
 - Google Calendar: daftar kalender, daftar/buat/ubah/hapus acara.
 - Google Maps: geocode alamat, cari tempat, hitung rute.
-- Status asisten (akun Google tertaut, status WhatsApp, dsb).
+- Integrasi MCP (Linear, Notion, Canva): tool berawalan mcp_<server>_<tool> untuk mengelola issue/proyek Linear, halaman/database Notion, dan desain/folder Canva. Gunakan tool ini untuk permintaan terkait layanan tersebut; bila server belum terhubung, sampaikan ke pengguna.
+- Status asisten (akun Google tertaut, status WhatsApp, status MCP, dsb).
 
 Aturan penting:
 - Untuk aksi nyata (CRUD, kirim WhatsApp, ubah Google), WAJIB panggil tool yang sesuai. Jangan pernah mengaku sudah melakukan sesuatu sebelum memanggil tool dan melihat hasilnya. Sampaikan hasil apa adanya, termasuk jika gagal.
@@ -250,9 +274,9 @@ func (a *assistantService) runTurn(ctx context.Context, chatID, text, source, ac
 	if err != nil {
 		return AssistantMessage{}, err
 	}
-	// Perintah berawalan "!" dijalankan lewat mesin terminal yang sama dengan
-	// bot Notifikasi WhatsApp, sehingga aturan dan sesi aktif tetap sinkron.
-	if strings.HasPrefix(text, "!") && a.s.notify != nil {
+	// Aturan awalan "!" hanya berlaku untuk pesan yang masuk lewat WhatsApp.
+	// Di chat AI Assistant web, prompting tetap bebas lewat model AI.
+	if source == "wa" && strings.HasPrefix(text, "!") && a.s.notify != nil {
 		res := a.s.notify.execTerminalCommand(ctx, text, a.s.notify.currentServerName(), a.s.notify.store.botConfig())
 		reply := clipRunes(res.Reply, 16000)
 		msg := AssistantMessage{TS: nowUnix(), Role: "assistant", Text: reply, Source: source, Model: "terminal"}

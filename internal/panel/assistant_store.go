@@ -55,6 +55,27 @@ func (s *assistantStore) normalizeLocked() {
 			s.cfg.Chats[i].Messages = []AssistantMessage{}
 		}
 	}
+	for _, p := range assistantMCPPresets {
+		found := false
+		for i := range s.cfg.MCP {
+			if strings.EqualFold(s.cfg.MCP[i].ID, p.ID) {
+				found = true
+				if strings.TrimSpace(s.cfg.MCP[i].Name) == "" {
+					s.cfg.MCP[i].Name = p.Name
+				}
+				if strings.TrimSpace(s.cfg.MCP[i].URL) == "" {
+					s.cfg.MCP[i].URL = p.URL
+				}
+				if strings.TrimSpace(s.cfg.MCP[i].AuthMode) == "" {
+					s.cfg.MCP[i].AuthMode = "oauth"
+				}
+				break
+			}
+		}
+		if !found {
+			s.cfg.MCP = append(s.cfg.MCP, MCPServer{ID: p.ID, Name: p.Name, URL: p.URL, Enabled: true, AuthMode: "oauth"})
+		}
+	}
 }
 
 func (s *assistantStore) saveLocked() error {
@@ -105,6 +126,45 @@ func (s *assistantStore) saveSettings(v AssistantSettings) (AssistantSettings, e
 	}
 	err := s.update(func(c *AssistantConfig) error { c.Settings = v; return nil })
 	return v, err
+}
+
+func (s *assistantStore) mcpServers() []MCPServer {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]MCPServer, len(s.cfg.MCP))
+	for i, m := range s.cfg.MCP {
+		out[i] = m.clone()
+	}
+	return out
+}
+
+func (s *assistantStore) mcpServer(id string) (MCPServer, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id = strings.ToLower(strings.TrimSpace(id))
+	for _, m := range s.cfg.MCP {
+		if strings.ToLower(m.ID) == id {
+			return m.clone(), true
+		}
+	}
+	return MCPServer{}, false
+}
+
+// updateMCPServer applies fn to the stored server and returns the new copy.
+func (s *assistantStore) updateMCPServer(id string, fn func(*MCPServer)) (MCPServer, error) {
+	id = strings.ToLower(strings.TrimSpace(id))
+	var out MCPServer
+	err := s.update(func(c *AssistantConfig) error {
+		for i := range c.MCP {
+			if strings.ToLower(c.MCP[i].ID) == id {
+				fn(&c.MCP[i])
+				out = c.MCP[i].clone()
+				return nil
+			}
+		}
+		return errors.New("server MCP tidak ditemukan")
+	})
+	return out, err
 }
 
 func (s *assistantStore) accounts() []GoogleAccount {
