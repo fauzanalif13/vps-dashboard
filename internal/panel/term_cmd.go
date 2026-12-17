@@ -45,7 +45,7 @@ const (
 // bertanya cara mengirim perintah ke terminal lewat WhatsApp. Dipakai oleh
 // prompt AI Assistant dan bot WA agar isinya selalu sama.
 const termTutorialText = "Cara kirim perintah ke terminal lewat WA (awalan ! hanya berlaku di WhatsApp):\n" +
-	"• !all — lihat semua sesi & nomornya\n" +
+	"• !all — daftar sesi, nomor, status & progres terakhir\n" +
 	"• !s 2 — pilih sesi nomor 2 (lanjutkan sesi lama)\n" +
 	"• !s 2 \"pesan\" — pilih sesi 2 lalu langsung kirim pesan\n" +
 	"• !\"pesan\" — kirim pesan ke sesi aktif\n" +

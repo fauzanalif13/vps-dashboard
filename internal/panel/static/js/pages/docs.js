@@ -56,7 +56,7 @@ const buildSections = () => [
     body: [
       p(t('Kirim perintah terminal dari chat WhatsApp dengan awalan '), code('!'), t('. Aturan ini hanya berlaku di WhatsApp; semua pesan '), code('!'), t(' dijalankan pada sesi terminal VPS yang sudah ada dan memakai mesin yang sama dengan AI Assistant. Isi pesan selalu dibungkus tanda kutip ganda.')),
       table([t('Perintah'), t('Fungsi')], [
-        [code('!all'), t('Lihat semua sesi terminal beserta nomornya.')],
+        [code('!all'), t('Lihat semua sesi terminal beserta nomor, status (⏳ berjalan / ✅ selesai), dan progres atau hasil terakhirnya.')],
         [code('!s 2'), t('Pilih sesi nomor 2 sebagai terminal aktif (untuk melanjutkan sesi lama).')],
         [code('!s 2 "pesan"'), t('Pilih sesi nomor 2 lalu langsung kirim pesan ke sesi itu.')],
         [code('!"pesan"'), t('Kirim pesan ke terminal aktif yang sudah dipilih.')],
