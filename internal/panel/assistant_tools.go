@@ -485,6 +485,18 @@ func (s *Server) assistantTools() []assistantTool {
 			},
 		},
 		{
+			Name: "terminal_command",
+			Description: "Jalankan perintah terminal dengan aturan yang sama persis seperti bot WhatsApp/Notifikasi: " +
+				`!"isi pesan" (kirim isi pesan ke terminal aktif yang sudah ada; wajib tanda kutip ganda), ` +
+				"!b (buat terminal bash baru), !c (buat terminal Claude baru), !c -2 (pilih terminal nomor 2 untuk pesan selanjutnya), " +
+				"!all (cek status semua terminal yang sedang running). Pilihan terminal aktif dipakai bersama bot WhatsApp. " +
+				"Sampaikan balasan tool apa adanya; bila tidak ada terminal terbuka, balasannya \"Belum ada sesi terminal terbuka.\".",
+			Parameters: toolSchema(map[string]any{
+				"command": pStr(`Perintah lengkap berawalan !, contoh: !"ls -la" atau !c -2 atau !all`),
+			}, "command"),
+			Run: assistantTerminalCommand,
+		},
+		{
 			Name:        "whatsapp_status",
 			Description: "Cek status sesi WhatsApp gateway (sesi yang sama dengan Notifikasi): tersambung, nomor, nama.",
 			Parameters:  toolSchema(map[string]any{}),
@@ -698,6 +710,20 @@ func (s *Server) assistantTools() []assistantTool {
 	}
 }
 
+func assistantTerminalCommand(ctx context.Context, s *Server, args map[string]any) (any, error) {
+	if s.notify == nil {
+		return nil, errors.New("layanan notifikasi belum siap")
+	}
+	raw := argStr(args, "command")
+	if raw == "" {
+		return nil, errors.New("command wajib diisi, contoh: !all")
+	}
+	if !strings.HasPrefix(strings.TrimSpace(raw), "!") {
+		raw = "!" + raw
+	}
+	return s.notify.execTerminalCommand(ctx, raw, s.notify.currentServerName(), s.notify.store.botConfig()), nil
+}
+
 func (s *Server) assistantStatusTool(ctx context.Context) map[string]any {
 	out := map[string]any{}
 	accs := []map[string]any{}
@@ -775,7 +801,7 @@ func (s *Server) runAssistantTool(ctx context.Context, name string, args map[str
 }
 
 func assistantToolSummary(name string, args map[string]any) string {
-	for _, k := range []string{"name", "summary", "query", "address", "fileId", "eventId", "target", "key", "id", "origin"} {
+	for _, k := range []string{"name", "summary", "query", "address", "fileId", "eventId", "target", "key", "id", "origin", "command", "text"} {
 		if v := argStr(args, k); v != "" {
 			return clipRunes(name+" · "+v, 110)
 		}

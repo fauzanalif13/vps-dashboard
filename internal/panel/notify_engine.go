@@ -154,6 +154,7 @@ type notifyService struct {
 	botSeen  map[string]int64
 	botLocks map[string]*sync.Mutex
 	botMenu  map[string]botMenuState
+	termSelID string // sesi terminal aktif bersama (bot WA + AI Assistant)
 
 	ensured  bool
 	ensuring bool

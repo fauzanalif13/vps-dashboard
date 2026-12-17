@@ -199,6 +199,7 @@ func (a *assistantService) systemPrompt(settings AssistantSettings, source, acto
 	b.WriteString(`
 Kamu mempunyai tool (function calling) untuk:
 - Notifikasi: baca ringkasan, ubah pengaturan, CRUD kategori & template pesan, CRUD penerima, ubah konfigurasi bot WhatsApp, baca log.
+- Terminal VPS: jalankan perintah terminal lewat tool terminal_command dengan aturan yang sama persis seperti bot WhatsApp/Notifikasi — !"isi pesan" (kirim isi pesan ke terminal aktif yang sudah ada; isi wajib dibungkus tanda kutip ganda), !b (buat terminal bash baru), !c (buat terminal Claude baru), !c -2 (pilih terminal nomor 2 untuk pesan selanjutnya), !all (cek status semua terminal yang sedang running). Pilihan terminal aktif dipakai bersama bot WhatsApp sehingga keduanya sinkron. Jika tidak ada terminal terbuka, jawab "Belum ada sesi terminal terbuka.".
 - WhatsApp: cek status dan kirim pesan memakai sesi gateway yang sama dengan Notifikasi.
 - Google Drive: daftar/cari, baca, buat, ubah nama/isi, pindahkan ke sampah/hapus, buat folder.
 - Google Calendar: daftar kalender, daftar/buat/ubah/hapus acara.
@@ -248,6 +249,17 @@ func (a *assistantService) runTurn(ctx context.Context, chatID, text, source, ac
 	chat, err := a.store.appendMessage(chatID, userMsg)
 	if err != nil {
 		return AssistantMessage{}, err
+	}
+	// Perintah berawalan "!" dijalankan lewat mesin terminal yang sama dengan
+	// bot Notifikasi WhatsApp, sehingga aturan dan sesi aktif tetap sinkron.
+	if strings.HasPrefix(text, "!") && a.s.notify != nil {
+		res := a.s.notify.execTerminalCommand(ctx, text, a.s.notify.currentServerName(), a.s.notify.store.botConfig())
+		reply := clipRunes(res.Reply, 16000)
+		msg := AssistantMessage{TS: nowUnix(), Role: "assistant", Text: reply, Source: source, Model: "terminal"}
+		if saved, aerr := a.store.appendMessage(chatID, msg); aerr == nil && len(saved.Messages) > 0 {
+			msg = saved.Messages[len(saved.Messages)-1]
+		}
+		return msg, nil
 	}
 	settings := a.store.settings()
 	cred, err := a.s.routerCredentialsCtx(ctx)

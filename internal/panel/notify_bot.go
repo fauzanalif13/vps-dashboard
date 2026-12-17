@@ -503,7 +503,7 @@ func (n *notifyService) renderBotTemplate(bot BotConfig, server, tpl string) str
 		"6. Notifikasi & WhatsApp — status gateway dan pengiriman",
 		"7. Ringkasan Claude — ringkasan terakhir dari Claude Code",
 	}
-	daftar := strings.Join(menuLines, "\n") + "\n\n*Kirim langsung ke terminal:* awali pesan dengan ! (contoh: !lanjutkan pekerjaan). Pilih sesi: !#2 teks. Sesi baru: !baru claude atau !baru shell."
+	daftar := strings.Join(menuLines, "\n") + "\n\n*Perintah terminal:* !\"isi pesan\" kirim ke terminal aktif, !b terminal bash baru, !c terminal Claude baru, !c -2 pilih terminal nomor 2, !all status semua terminal."
 	r := strings.ReplaceAll(tpl, "{server}", server)
 	r = strings.ReplaceAll(r, "{daftar}", daftar)
 	loc, _ := time.LoadLocation(n.store.settings().Timezone)
@@ -1313,9 +1313,14 @@ func (n *notifyService) answerTerminal(ctx context.Context, server string) strin
 	views, err := n.termViews(ctx)
 	var b strings.Builder
 	if err == nil && len(views) > 0 {
+		sel := n.termSelectedID()
 		fmt.Fprintf(&b, "Sesi terminal aktif di VPS %s (%d):\n", server, len(views))
 		for i, v := range views {
-			fmt.Fprintf(&b, "%d) %s — %s\n", i+1, kindLabelBot(v.kind), v.sess.Title)
+			mark := ""
+			if sel != "" && v.sess.ID == sel {
+				mark = " ✅ aktif"
+			}
+			fmt.Fprintf(&b, "%d) %s — %s%s\n", i+1, kindLabelBot(v.kind), v.sess.Title, mark)
 			if v.hw != nil {
 				hw := v.hw
 				cmd := hw.Active
@@ -1334,11 +1339,11 @@ func (n *notifyService) answerTerminal(ctx context.Context, server string) strin
 				}
 			}
 		}
-		b.WriteString("\nKirim pesan ke terminal: *!teks* (otomatis ke Claude Code terbaru) atau *!#2 teks* untuk sesi nomor 2. Sesi baru: *!baru claude* / *!baru shell*.")
+		b.WriteString("\nKirim pesan: *!\"isi pesan\"* ke terminal aktif. Pilih terminal: *!c -2*. Sesi baru: *!b* (bash) / *!c* (Claude). Status semua: *!all*.")
 		return b.String()
 	}
 	if err == nil {
-		fmt.Fprintf(&b, "Tidak ada sesi terminal aktif di VPS %s. Buat sesi baru lewat chat: !baru claude atau !baru shell.", server)
+		b.WriteString(termNoSessionMsg)
 		return b.String()
 	}
 	// Terminal service unavailable: fall back to the hostwatch process view.
@@ -1371,105 +1376,10 @@ func replaceNoteVars(tpl string, vars map[string]string) string {
 	})
 }
 
-// handleTerminalForward implements "!pesan" / "!#n pesan" / "!baru claude|shell".
+// handleTerminalForward menjalankan perintah berawalan "!" memakai mesin
+// bersama (term_cmd.go) yang juga dipakai AI Assistant.
 func (n *notifyService) handleTerminalForward(ctx context.Context, raw, server string, bot BotConfig) string {
-	body := raw
-	if strings.HasPrefix(body, "!") {
-		body = strings.TrimSpace(body[1:])
-	} else if i := strings.IndexByte(body, ' '); i > 0 {
-		body = strings.TrimSpace(body[i+1:])
-	} else {
-		body = ""
-	}
-	if body == "" {
-		return "Format: *!pesan* untuk mengirim langsung ke terminal, *!#2 pesan* untuk sesi nomor 2, *!baru claude* / *!baru shell* untuk membuat sesi baru.\nKetik *terminal* untuk melihat daftar sesi."
-	}
-	lower := strings.ToLower(body)
-	for _, prefix := range []string{"baru ", "new "} {
-		if strings.HasPrefix(lower, prefix) {
-			rest := strings.TrimSpace(body[len(prefix):])
-			kind := "claude"
-			title := ""
-			fields := strings.Fields(rest)
-			if len(fields) > 0 {
-				if fields[0] == "shell" || fields[0] == "claude" {
-					kind = fields[0]
-					title = strings.TrimSpace(rest[len(fields[0]):])
-				} else {
-					title = rest
-				}
-			}
-			label := kindLabelBot(kind)
-			if title == "" {
-				title = "WA: " + label
-			}
-			c, cancel := context.WithTimeout(ctx, 8*time.Second)
-			sess, err := n.createTermSession(c, kind, title)
-			cancel()
-			if err != nil {
-				return "Gagal membuat sesi terminal baru: " + err.Error()
-			}
-			return fmt.Sprintf("Sesi %s baru dibuat (id %s).\nKirim pesan dengan *!teks* atau *!#nomor teks* untuk mulai berinteraksi.", label, sess.ID[:min(8, len(sess.ID))])
-		}
-	}
-	targetIdx := 0
-	if strings.HasPrefix(body, "#") {
-		rest := body[1:]
-		i := 0
-		for i < len(rest) && rest[i] >= '0' && rest[i] <= '9' {
-			i++
-		}
-		if i > 0 {
-			targetIdx, _ = parseSmallInt(rest[:i])
-			body = strings.TrimSpace(rest[i:])
-		}
-	}
-	if body == "" {
-		return "Tulis pesan setelah penanda sesi. Contoh: !#1 lanjutkan."
-	}
-	views, err := n.termViews(ctx)
-	if err != nil {
-		return "Tidak bisa membaca sesi terminal: " + err.Error()
-	}
-	if len(views) == 0 {
-		return "Tidak ada sesi terminal aktif. Buat sesi baru dengan *!baru claude* atau *!baru shell*."
-	}
-	var target *termView
-	if targetIdx > 0 {
-		if targetIdx > len(views) {
-			return fmt.Sprintf("Sesi #%d tidak ada. Saat ini ada %d sesi aktif; ketik *terminal* untuk daftar.", targetIdx, len(views))
-		}
-		target = &views[targetIdx-1]
-	} else {
-		for i := len(views) - 1; i >= 0; i-- {
-			if views[i].kind == "claude" {
-				target = &views[i]
-				break
-			}
-		}
-		if target == nil {
-			target = &views[len(views)-1]
-		}
-	}
-	c2, cancel2 := context.WithTimeout(ctx, 10*time.Second)
-	err = n.sendTermInput(c2, target.sess.ID, body)
-	cancel2()
-	if err != nil {
-		return "Gagal mengirim pesan ke terminal: " + err.Error()
-	}
-	loc, _ := time.LoadLocation(n.store.settings().Timezone)
-	if loc == nil {
-		loc = time.Local
-	}
-	tpl := bot.Templates.Forward
-	if strings.TrimSpace(tpl) == "" {
-		tpl = defaultBotTemplates.Forward
-	}
-	return replaceNoteVars(tpl, map[string]string{
-		"server": server, "jenis": kindLabelBot(target.kind), "judul": target.sess.Title,
-		"pesan": clipRunes(body, 500), "waktu": time.Now().In(loc).Format("02 Jan 2006 15:04"),
-		"sesi": target.sess.ID, "id": target.sess.ID,
-	})
+	return n.execTerminalCommand(ctx, raw, server, bot).Reply
 }
 
 func parseSmallInt(s string) (int, error) {
