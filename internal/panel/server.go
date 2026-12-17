@@ -73,6 +73,9 @@ type Server struct {
 
 	notify    *notifyService
 	assistant *assistantService
+
+	bridgeMu  sync.Mutex
+	bridgeTok string
 }
 
 const cookieName = "vd_session"
@@ -262,6 +265,10 @@ func (s *Server) routes() http.Handler {
 	assist("POST /api/assistant/mcp/toggle", s.admin(s.handleAssistantMCPToggle))
 	assist("POST /api/assistant/mcp/refresh", s.admin(s.handleAssistantMCPRefresh))
 	assist("GET /api/assistant/mcp/callback", http.HandlerFunc(s.handleAssistantMCPCallback))
+
+	// Jembatan AI Assistant <-> terminal (Claude Code / CLI) di host yang sama.
+	// Autentikasi memakai token Bearer sendiri (bukan cookie sesi); lihat bridge.go.
+	assist("/api/bridge/", http.HandlerFunc(s.handleBridge))
 
 	return s.recoverer(s.headers(s.hostCheck(mux)))
 }
