@@ -349,7 +349,7 @@ func (n *notifyService) termCmdSend(ctx context.Context, cmd termCommand, server
 		return termCmdResult{Action: "send", Reply: termNoSessionMsg}
 	}
 	c2, cancel2 := context.WithTimeout(ctx, 10*time.Second)
-	err = n.sendTermInput(c2, target.sess.ID, msg)
+	err = n.sendTermInput(c2, target.sess.ID, msg, target.kind)
 	cancel2()
 	if err != nil {
 		return termCmdResult{Action: "send", SessionID: target.sess.ID, Reply: "Gagal mengirim pesan ke terminal: " + err.Error()}

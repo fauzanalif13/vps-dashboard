@@ -112,8 +112,13 @@ func (n *notifyService) createTermSession(ctx context.Context, kind, title strin
 }
 
 // sendTermInput attaches briefly to a terminal session over WebSocket and
-// types text followed by Enter into its PTY.
-func (n *notifyService) sendTermInput(ctx context.Context, sessionID, text string) error {
+// types text followed by Enter into its PTY. Text and Enter are sent as two
+// separate frames with a short pause in between: Claude Code treats a whole
+// burst of characters arriving at once as a paste, so a "\r" appended to the
+// same frame gets swallowed as part of the paste and the prompt just sits in
+// the input box without ever being submitted. Sending Enter as its own frame
+// afterwards submits it reliably (works for both bash and Claude Code).
+func (n *notifyService) sendTermInput(ctx context.Context, sessionID, text, kind string) error {
 	sock := n.s.opt.TermSocket
 	if sock == "" {
 		return errors.New("layanan terminal tidak tersedia")
@@ -154,11 +159,20 @@ func (n *notifyService) sendTermInput(ctx context.Context, sessionID, text strin
 			break
 		}
 	}
-	// Type the text and press Enter.
-	if err := writeWSFrame(conn, 0x2, []byte(text+"\r")); err != nil {
+	// Type the text first, let the terminal/Claude Code finish ingesting it,
+	// then press Enter as a separate frame so it is not folded into a paste.
+	if err := writeWSFrame(conn, 0x2, []byte(text)); err != nil {
 		return err
 	}
-	time.Sleep(200 * time.Millisecond)
+	delay := 120 * time.Millisecond
+	if kind == "claude" {
+		delay = 350 * time.Millisecond
+	}
+	time.Sleep(delay)
+	if err := writeWSFrame(conn, 0x2, []byte("\r")); err != nil {
+		return err
+	}
+	time.Sleep(250 * time.Millisecond)
 	_ = writeWSFrame(conn, 0x8, nil)
 	return nil
 }
