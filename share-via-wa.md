@@ -21,6 +21,7 @@ Bot asisten WA jadi remote control VPS Anda:
   - `!c "pesan"` → buat sesi Claude Code baru, pilih, lalu langsung jalankan pesan
   - `!b "perintah"` → buat sesi bash baru, pilih, lalu langsung jalankan perintah
   - `!c` / `!b` → buat sesi Claude/bash baru tanpa pesan
+  - `!close 2` → tutup/hentikan sesi terminal nomor 2
 - Kategori & template pesan bisa diubah, penerima nomor/grup, jam tenang, dan daftar nomor yang diizinkan memakai bot.
 
 ### 🖥️ Terminal web + Claude Code

@@ -489,11 +489,11 @@ func (s *Server) assistantTools() []assistantTool {
 			Description: "Jalankan perintah terminal dengan aturan yang sama persis seperti bot WhatsApp/Notifikasi: " +
 				`!all (lihat semua sesi & nomornya), !s 2 (pilih sesi nomor 2 untuk melanjutkan sesi lama), !s 2 "pesan" (pilih sesi 2 lalu kirim pesan), ` +
 				`!"pesan" (kirim ke terminal aktif; wajib tanda kutip ganda), !c "pesan" (buat sesi Claude baru lalu langsung jalankan pesan), ` +
-				`!b "perintah" (buat sesi bash baru lalu langsung jalankan perintah), !c / !b (buat sesi baru tanpa pesan). ` +
+				`!b "perintah" (buat sesi bash baru lalu langsung jalankan perintah), !c / !b (buat sesi baru tanpa pesan), !close N (tutup sesi terminal nomor N). ` +
 				"Pilihan terminal aktif dipakai bersama bot WhatsApp. " +
 				"Sampaikan balasan tool apa adanya; bila tidak ada terminal terbuka, balasannya \"Belum ada sesi terminal terbuka.\".",
 			Parameters: toolSchema(map[string]any{
-				"command": pStr(`Perintah lengkap berawalan !, contoh: !all, !s 2, !"ls -la", !c "kerjakan proyek ini"`),
+				"command": pStr(`Perintah lengkap berawalan !, contoh: !all, !s 2, !"ls -la", !c "kerjakan proyek ini", !close 2`),
 			}, "command"),
 			Run: assistantTerminalCommand,
 		},

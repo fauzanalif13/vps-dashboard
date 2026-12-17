@@ -24,6 +24,8 @@ func TestParseTerminalCommand(t *testing.T) {
 		{raw: `!s 2`, action: "select", index: 2},
 		{raw: `!s 2 "lanjutkan sesi"`, action: "select", index: 2, msg: "lanjutkan sesi"},
 		{raw: `!S 3`, action: "select", index: 3},
+		{raw: `!close 2`, action: "close", index: 2},
+		{raw: `!CLOSE 1`, action: "close", index: 1},
 		{raw: `!all`, action: "status"},
 		{raw: `!ALL`, action: "status"},
 		// Kompatibilitas sintaks lama.
@@ -44,6 +46,9 @@ func TestParseTerminalCommand(t *testing.T) {
 		{raw: `!s 2 tanpa kutip`, wantErr: true},
 		{raw: `!c tanpa kutip`, wantErr: true},
 		{raw: `!b ""`, wantErr: true},
+		{raw: `!close`, wantErr: true},
+		{raw: `!close 0`, wantErr: true},
+		{raw: `!close dua`, wantErr: true},
 	}
 	for _, tc := range cases {
 		cmd, err := parseTerminalCommand(tc.raw)

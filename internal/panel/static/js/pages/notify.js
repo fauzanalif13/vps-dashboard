@@ -889,7 +889,8 @@ function bot(el, ctx, admin) {
           h('b', null, '!all'), t(' daftar sesi, '), h('b', null, '!s 2'), t(' pilih sesi nomor 2, '),
           h('b', null, '!"pesan"'), t(' kirim ke sesi aktif, '),
           h('b', null, '!c "pesan"'), t(' buat sesi Claude baru + langsung jalan, '),
-          h('b', null, '!b "perintah"'), t(' buat sesi bash baru + langsung jalan. Aturannya sama dengan AI Assistant; selengkapnya di Dokumentasi → Terminal lewat WhatsApp. Selain itu semua pesan dijawab natural oleh asisten.')),
+          h('b', null, '!b "perintah"'), t(' buat sesi bash baru + langsung jalan, '),
+          h('b', null, '!close 2'), t(' tutup sesi nomor 2. Aturannya sama dengan AI Assistant; selengkapnya di Dokumentasi → Terminal lewat WhatsApp. Selain itu semua pesan dijawab natural oleh asisten.')),
         h('div', null, makeSave())),
 
       section(t('Model AI & percakapan'), t('Asisten memakai AI Router (OmniRoute) dengan API key yang sama seperti Claude Code. Kosongkan model untuk mengikuti model router aktif.'),

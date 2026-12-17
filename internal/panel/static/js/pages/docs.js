@@ -64,6 +64,7 @@ const buildSections = () => [
         [code('!b "perintah"'), t('Buat sesi bash baru, pilih, lalu langsung jalankan perintah.')],
         [code('!c'), t('Buat sesi Claude Code baru tanpa pesan.')],
         [code('!b'), t('Buat sesi bash baru tanpa pesan.')],
+        [code('!close 2'), t('Tutup/hentikan sesi terminal nomor 2.')],
       ]),
       p(h('b', null, t('Melanjutkan sesi lama: ')), code('!all'), t(' → '), code('!s 2'), t(' → '), code('!"lanjutkan pekerjaan tadi"'), t(' (atau singkat: '), code('!s 2 "lanjutkan pekerjaan tadi"'), t(').')),
       p(h('b', null, t('Sesi baru langsung jalan: ')), code('!c "kerjakan proyek ini"'), t(' untuk Claude Code, atau '), code('!b "ls -la"'), t(' untuk bash.')),

@@ -21,6 +21,7 @@ import (
 //   !c "pesan"    -> buat terminal Claude baru lalu langsung jalankan pesan
 //   !b            -> buat terminal bash baru (langsung dipilih)
 //   !b "perintah" -> buat terminal bash baru lalu langsung jalankan perintah
+//   !close 2      -> tutup/hentikan sesi terminal nomor 2
 //
 // Isi pesan wajib dibungkus tanda kutip ganda agar bisa dibedakan dari token
 // perintah. Sintaks lama (!c -2, !#2 teks, !baru claude|shell) tetap diterima
@@ -38,6 +39,7 @@ const (
 		"• *!c \"pesan\"* — buat sesi Claude baru lalu langsung jalankan pesan\n" +
 		"• *!b \"perintah\"* — buat sesi bash baru lalu langsung jalankan perintah\n" +
 		"• *!c* / *!b* — buat sesi baru tanpa pesan\n" +
+		"• *!close 2* — tutup/hentikan sesi terminal nomor 2\n" +
 		"Isi pesan wajib dibungkus tanda kutip ganda."
 )
 
@@ -52,10 +54,11 @@ const termTutorialText = "Cara kirim perintah ke terminal lewat WA (awalan ! han
 	"• !c \"pesan\" — buat sesi Claude baru lalu langsung jalankan pesan\n" +
 	"• !b \"perintah\" — buat sesi bash baru lalu langsung jalankan perintah\n" +
 	"• !c / !b — buat sesi baru tanpa pesan\n" +
+	"• !close 2 — tutup/hentikan sesi terminal nomor 2\n" +
 	"Isi pesan wajib dibungkus tanda kutip ganda."
 
 type termCommand struct {
-	Action string // status | new | select | send
+	Action string // status | new | select | send | close
 	Kind   string // shell | claude (untuk new)
 	Title  string // judul opsional untuk new (legacy)
 	// Message untuk send; Index = nomor terminal untuk select atau target
@@ -66,6 +69,7 @@ type termCommand struct {
 
 var (
 	reTermCmdSelectNew = regexp.MustCompile(`(?i)^(?:s|sesi|pilih|select)\s+(\d+)(?:\s+(.*))?$`)
+	reTermCmdClose     = regexp.MustCompile(`(?i)^close\s+(\d+)$`)
 	reTermCmdNewMsg    = regexp.MustCompile(`(?i)^([bc])\s+(.+)$`)
 	// Kompatibilitas sintaks lama.
 	reTermCmdSelect   = regexp.MustCompile(`(?i)^([bc])\s*-\s*(\d+)$`)
@@ -111,6 +115,14 @@ func parseTerminalCommand(raw string) (termCommand, error) {
 		return termCommand{Action: "new", Kind: "shell"}, nil
 	case "c":
 		return termCommand{Action: "new", Kind: "claude"}, nil
+	}
+	// Tutup/hentikan sesi: !close 2.
+	if m := reTermCmdClose.FindStringSubmatch(rest); m != nil {
+		idx, err := parseSmallInt(m[1])
+		if err != nil || idx < 1 {
+			return termCommand{}, fmt.Errorf("Nomor terminal tidak valid. Contoh: *!close 2* untuk menutup sesi nomor 2.")
+		}
+		return termCommand{Action: "close", Index: idx}, nil
 	}
 	// Pilih sesi lama: !s 2, atau sekalian kirim pesan: !s 2 "pesan".
 	if m := reTermCmdSelectNew.FindStringSubmatch(rest); m != nil {
@@ -254,6 +266,8 @@ func (n *notifyService) execTerminalCommand(ctx context.Context, raw, server str
 		return n.termCmdSelect(ctx, cmd, server, bot)
 	case "send":
 		return n.termCmdSend(ctx, cmd, server, bot)
+	case "close":
+		return n.termCmdClose(ctx, cmd)
 	}
 	return termCmdResult{Reply: termCmdHelpMsg}
 }
@@ -399,7 +413,7 @@ func (n *notifyService) renderTermSessions(server string, views []termView) stri
 	if sel == "" {
 		b.WriteString("_Belum ada sesi dipilih; *!\"pesan\"* dikirim ke sesi Claude terbaru._\n")
 	}
-	b.WriteString("Pilih sesi: *!s 2* · Kirim: *!\"pesan\"* · Sesi baru: *!c \"pesan\"* (Claude) / *!b \"perintah\"* (bash)")
+	b.WriteString("Pilih sesi: *!s 2* · Kirim: *!\"pesan\"* · Sesi baru: *!c \"pesan\"* / *!b \"perintah\"* · Tutup: *!close 2*")
 	return b.String()
 }
 
@@ -525,6 +539,41 @@ func (n *notifyService) termCmdSelect(ctx context.Context, cmd termCommand, serv
 		Reply: fmt.Sprintf("Terminal nomor %d (*%s*) dipilih sebagai terminal aktif.\nKirim pesan dengan *!\"isi pesan\"*.",
 			cmd.Index, termSessionLabel(target.kind, target.sess.Title)),
 	}
+}
+
+func (n *notifyService) termCmdClose(ctx context.Context, cmd termCommand) termCmdResult {
+	views, err := n.termViews(ctx)
+	if err != nil {
+		return termCmdResult{Action: "close", Reply: "Tidak bisa membaca sesi terminal: " + err.Error()}
+	}
+	if len(views) == 0 {
+		return termCmdResult{Action: "close", Reply: termNoSessionMsg}
+	}
+	if cmd.Index < 1 || cmd.Index > len(views) {
+		return termCmdResult{
+			Action: "close", Index: cmd.Index, Sessions: n.termSessionsMeta(views),
+			Reply: fmt.Sprintf("Terminal nomor %d tidak ada. Saat ini ada %d sesi aktif; ketik *!all* untuk melihat daftar.", cmd.Index, len(views)),
+		}
+	}
+	target := views[cmd.Index-1]
+	label := termSessionLabel(target.kind, target.sess.Title)
+	c, cancel := context.WithTimeout(ctx, 8*time.Second)
+	err = n.killTermSession(c, target.sess.ID)
+	cancel()
+	if err != nil {
+		return termCmdResult{Action: "close", Index: cmd.Index, SessionID: target.sess.ID, Reply: "Gagal menutup sesi terminal: " + err.Error()}
+	}
+	if n.termSelectedID() == target.sess.ID {
+		n.setTermSelectedID("")
+	}
+	res := termCmdResult{
+		Action: "close", Index: cmd.Index, Kind: target.kind, SessionID: target.sess.ID,
+		Reply: fmt.Sprintf("🗑️ Sesi nomor %d (*%s*) ditutup.\nCek sisa sesi dengan *!all*.", cmd.Index, label),
+	}
+	if rest, verr := n.termViews(ctx); verr == nil {
+		res.Sessions = n.termSessionsMeta(rest)
+	}
+	return res
 }
 
 func (n *notifyService) termCmdSend(ctx context.Context, cmd termCommand, server string, bot BotConfig) termCmdResult {

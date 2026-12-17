@@ -13,6 +13,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"time"
 )
 
@@ -118,6 +119,36 @@ func (n *notifyService) createTermSession(ctx context.Context, kind, title strin
 		return out, err
 	}
 	return out, nil
+}
+
+// killTermSession menutup/hentikan sesi terminal lewat layanan terminal.
+func (n *notifyService) killTermSession(ctx context.Context, sessionID string) error {
+	if n.s.opt.TermSocket == "" {
+		return errors.New("layanan terminal tidak tersedia")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		"http://term/sessions/"+url.PathEscape(sessionID)+"/kill", nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("X-VD-Actor", "wa-bot")
+	resp, err := n.termClient().Do(req)
+	if err != nil {
+		return fmt.Errorf("layanan terminal belum berjalan: %v", err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if resp.StatusCode != 200 {
+		var e struct {
+			Error string `json:"error"`
+		}
+		_ = json.Unmarshal(b, &e)
+		if e.Error != "" {
+			return errors.New(e.Error)
+		}
+		return fmt.Errorf("layanan terminal HTTP %d", resp.StatusCode)
+	}
+	return nil
 }
 
 // sendTermInput attaches briefly to a terminal session over WebSocket and
